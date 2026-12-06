@@ -9,12 +9,12 @@ Sentry Deck is a free, open-source TeslaCam viewer for Windows. Plug in the car'
 
 ## Features
 
-- **One timeline** — clips grouped by day with thumbnails, event reason, and location. Search across clips, places, and events.
-- **Jumps to the event** — opens each clip at the action instead of the top of the buffer, like the car does, landing a few seconds before the Sentry/Honk/braking moment so you catch the lead-up. A marker on the seek bar pins the exact instant; press **E** to snap to it.
-- **Every angle** — watch a 2×2 grid or any single camera, with live previews of all four. Click a preview to switch.
-- **Finds your footage** — auto-detects the `TeslaCam` folder on a connected USB drive, or point it at any folder.
-- **Smooth playback** — variable speed (0.25×–16×), scrubbing, and previous/next clip navigation.
-- **Cut & share** — hit **Trim**, mark the start and end, and export that section as a single MP4, or right-click a clip to save ±30s around its event. Lossless and instant — no re-encoding.
+- Auto-detects `TeslaCam` on a connected USB drive, or opens any local folder.
+- Groups clips by day with thumbnails, event reason, and location, with search across clips, places, and events.
+- Opens clips a few seconds before the triggered event (Sentry, honk, braking) instead of the start of the buffer, with a marker on the seek bar (`E` jumps back to it).
+- Switches between a 2×2 camera grid and single-camera view using live previews of all four angles.
+- Supports 0.25× to 16× playback speed, timeline scrubbing, and previous/next clip navigation.
+- Exports lossless MP4 clips without re-encoding: trim a custom start/end range, or right-click a clip to save ±30s around the event.
 
 ## Install
 
