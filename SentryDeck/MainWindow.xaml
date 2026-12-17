@@ -512,7 +512,7 @@
 
         <!--  Shared clip context menu (Tag on the item = the view-model).  -->
         <ContextMenu x:Key="ClipContextMenu">
-            <MenuItem Header="Open clip folder"
+            <MenuItem Header="Open folder"
                       Command="{Binding PlacementTarget.Tag.Library.OpenClipFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -527,7 +527,7 @@
                 </MenuItem.Icon>
             </MenuItem>
             <!--  ±30s of footage around the event moment.  -->
-            <MenuItem Header="Save event clip…"
+            <MenuItem Header="Save event"
                       Command="{Binding PlacementTarget.Tag.Trim.SaveEventClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -535,7 +535,7 @@
                 </MenuItem.Icon>
             </MenuItem>
             <Separator />
-            <MenuItem Header="Copy clip name"
+            <MenuItem Header="Copy name"
                       Command="{Binding PlacementTarget.Tag.Library.CopyClipNameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -561,7 +561,7 @@
                 Deletes the whole clip folder so the timeline can be tidied in place.
                 The header doesn't name the Recycle Bin because a drive that can't recycle the clip deletes it permanently; the confirmation says which one happens.
             -->
-            <MenuItem Header="Delete clip…"
+            <MenuItem Header="Delete"
                       InputGestureText="Del"
                       Command="{Binding PlacementTarget.Tag.Library.DeleteClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
@@ -1319,7 +1319,7 @@
 
                             <!--  Loading / rendering status  -->
                             <StackPanel Visibility="{Binding IsLoading, Converter={local:BoolToVisibilityConverter}}">
-                                <TextBlock Text="Loading..."
+                                <TextBlock Text="Loading…"
                                            Margin="0,0,0,16"
                                            HorizontalAlignment="Center"
                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -1626,7 +1626,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE792;"
                                                Style="{StaticResource AppGlyphInButton}" />
-                                    <TextBlock Text="Export…"
+                                    <TextBlock Text="Export"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -1841,7 +1841,7 @@
                                     Command="{Binding Playback.ResetSpeedCommand}"
                                     AutomationProperties.Name="{Binding Playback.PlaybackSpeedText, StringFormat='Playback speed {0}'}"
                                     Style="{StaticResource SubtleIconButton}"
-                                    ToolTip="Playback speed — click to reset to 1x">
+                                    ToolTip="Playback speed. Click to reset to 1x">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xEC57;"
                                                FontSize="15"
@@ -1962,7 +1962,7 @@
                                     <Run Text="Select folder"
                                          FontWeight="SemiBold"
                                          Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                    <Run Text="to pick your TeslaCam directory — USB drives are found automatically." />
+                                    <Run Text="to pick your TeslaCam folder. USB drives are found automatically." />
                                 </TextBlock>
                             </Grid>
                             <Grid Margin="0,0,0,10">

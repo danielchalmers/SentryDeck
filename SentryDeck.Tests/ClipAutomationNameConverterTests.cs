@@ -19,7 +19,7 @@ public sealed class ClipAutomationNameConverterTests
     [Fact]
     public void Convert_EveryPart_ReadsWhenWhyWhereAndHowLong()
     {
-        var name = ConvertInEnglish(Moment, "Honk", "Hutto", "~5 min");
+        var name = ConvertInEnglish(Moment, "Honk", "Hutto", "5 min");
 
         name.ShouldBe($"Saturday, December 16, 2023, {Time}, Honk, Hutto, about 5 min");
     }
@@ -27,7 +27,7 @@ public sealed class ClipAutomationNameConverterTests
     [Fact]
     public void Convert_NoCityAndNoFootage_LeavesThemOutWithoutStrayPauses()
     {
-        var name = ConvertInEnglish(Moment, "Recent", null, "—");
+        var name = ConvertInEnglish(Moment, "Recent", null, "");
 
         name.ShouldBe($"Saturday, December 16, 2023, {Time}, Recent");
     }
@@ -35,7 +35,7 @@ public sealed class ClipAutomationNameConverterTests
     [Fact]
     public void Convert_LengthOverAnHour_ReadsAsAnEstimate()
     {
-        var name = ConvertInEnglish(Moment, "Sentry", " ", "~1h 35m");
+        var name = ConvertInEnglish(Moment, "Sentry", " ", "1h 35m");
 
         name.ShouldBe($"Saturday, December 16, 2023, {Time}, Sentry, about 1h 35m");
     }
