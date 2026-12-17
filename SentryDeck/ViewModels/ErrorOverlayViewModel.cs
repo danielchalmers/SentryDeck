@@ -62,7 +62,10 @@ public sealed partial class ErrorOverlayViewModel : ObservableObject
     public void ShowFFmpegPrompt()
     {
         ShowFFmpegDownloadButton = true;
-        Show("FFmpeg Required", "FFmpeg is required to play clips. This will download about 80MB.", canDismiss: false);
+        var details = PackageManager.HasExistingInstallation
+            ? "The FFmpeg installation is incomplete or incompatible. Download the shared build again to repair it."
+            : "FFmpeg is required to play clips. This will download about 80 MB.";
+        Show("FFmpeg Required", details, canDismiss: false);
     }
 
     /// <summary>

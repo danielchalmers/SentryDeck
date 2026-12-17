@@ -26,8 +26,7 @@ public interface IClipExporter
 }
 
 /// <summary>
-/// Exports a media-time range of one camera's footage as a single mp4 via FFmpeg's concat demuxer with per-file inpoint/outpoint directives and stream copy: no re-encode, so exports are fast and lossless.
-/// Stream copy cuts at keyframes, so the actual bounds can land up to a GOP (~1s in Tesla footage) before the requested ones.
+/// Decodes the selected frames so a cut between keyframes cannot expose earlier footage.
 /// </summary>
 /// <param name="runFfmpeg">
 /// Runs FFmpeg with an executable path and an argument string.
@@ -59,18 +58,29 @@ public sealed class ClipExporter(
         var ffmpegPath = Path.Combine(ffmpegDirectory, "ffmpeg.exe");
 
         var entries = ResolveEntries(request);
+        // Allow small end-of-file differences between synchronized cameras.
+        if (request.End > request.MediaSource.DurationOf(request.Camera) + TimeSpan.FromMilliseconds(100))
+            throw new InvalidOperationException("This camera ends before the selection. Choose a shorter range.");
 
         Directory.CreateDirectory(ExportScriptDirectory);
 
         // Unique per export (unlike the deterministic playback playlists): two exports of the same clip may overlap in time and must not clobber each other's scripts.
         var scriptPath = Path.Combine(ExportScriptDirectory, $"{Guid.NewGuid():N}.ffconcat");
-        await File.WriteAllTextAsync(scriptPath, BuildConcatScript(entries), cancellationToken);
+
+        // A sibling file lets us replace the destination in one move, even on a different drive from TEMP.
+        var stagingPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(request.OutputPath))!, $".sentrydeck-{Guid.NewGuid():N}.mp4");
 
         var stopwatch = Stopwatch.StartNew();
 
         try
         {
-            await runFfmpeg(ffmpegPath, BuildArguments(scriptPath, request.OutputPath), cancellationToken);
+            await File.WriteAllTextAsync(scriptPath, BuildConcatScript(entries), cancellationToken);
+            await runFfmpeg(ffmpegPath, BuildArguments(scriptPath, stagingPath), cancellationToken);
+            if (Mp4DurationReader.TryReadDuration(stagingPath) is not { } duration || duration <= TimeSpan.Zero)
+                throw new InvalidDataException("FFmpeg produced no playable video for this selection.");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(stagingPath, request.OutputPath, overwrite: true);
             Log.Information(
                 "Exported clip range. Clip={ClipName}; Camera={Camera}; Start={Start}; End={End}; Output={Output}; ElapsedMs={ElapsedMs}",
                 request.Clip.Name,
@@ -80,24 +90,19 @@ public sealed class ClipExporter(
                 request.OutputPath,
                 stopwatch.ElapsedMilliseconds);
         }
-        catch
-        {
-            // Don't leave a broken half-written file where the user asked to save.
-            await TryDeleteAsync(request.OutputPath);
-            throw;
-        }
         finally
         {
+            await TryDeleteAsync(stagingPath);
             await TryDeleteAsync(scriptPath);
         }
     }
 
     /// <summary>
     /// Resolves the trim segments to this camera's files.
-    /// A chunk past the first missing or present-but-unreadable camera file truncates the export there, mirroring how playback truncates that camera's playlist; no footage at all for the range is an error.
+    /// Reject incomplete selections before writing an export that would silently omit footage.
     /// </summary>
     /// <param name="isSideFileReadable">
-    /// Whether a non-front camera file has a readable duration.
+    /// Whether a non-reference camera file has a readable duration.
     /// Defaults to the same mp4 probe the media-source builder uses; overridable for tests, which work on model-only file paths.
     /// </param>
     internal static IReadOnlyList<(string FilePath, TimeSpan? InPoint, TimeSpan? OutPoint)> ResolveEntries(
@@ -123,12 +128,11 @@ public sealed class ClipExporter(
                 break;
             }
 
-            // A present-but-unreadable side file would make FFmpeg's concat demuxer abort the whole export, so stop here exactly like the media-source builder truncates that camera's playback playlist.
-            // Front files need no probe: the timeline's segments only cover chunks whose front file was already probe-verified when the media source was built.
-            if (request.Camera != CameraNames.Front && !isSideFileReadable(file.FullPath))
+            // The reference camera's segments have already passed the duration probe.
+            if (request.Camera != request.MediaSource.ReferenceCamera && !isSideFileReadable(file.FullPath))
             {
                 Log.Warning(
-                    "Export truncated at an unreadable camera file. Camera={Camera}; File={File}",
+                    "Export blocked by an unreadable camera file. Camera={Camera}; File={File}",
                     request.Camera,
                     file.FullPath);
                 break;
@@ -144,11 +148,7 @@ public sealed class ClipExporter(
 
         if (entries.Count < segments.Count)
         {
-            Log.Warning(
-                "Export truncated at a missing camera file. Camera={Camera}; IncludedChunks={Included}; RequestedChunks={Requested}",
-                request.Camera,
-                entries.Count,
-                segments.Count);
+            throw new InvalidOperationException($"The {CameraNames.DisplayName(request.Camera)} camera is missing part of the selection. Choose a shorter range.");
         }
 
         return entries;
@@ -179,8 +179,8 @@ public sealed class ClipExporter(
 
     internal static string BuildArguments(string scriptPath, string outputPath)
     {
-        // -c copy: stream copy, no re-encode. +faststart: moov up front so the export streams well when shared. -safe 0: the script references absolute paths.
-        return $"-hide_banner -loglevel error -y -f concat -safe 0 -i \"{scriptPath}\" -c copy -movflags +faststart \"{outputPath}\"";
+        // Discard frames decoded from the preceding keyframe but outside the selected range.
+        return $"-hide_banner -loglevel error -xerror -n -copyts -f concat -safe 0 -segment_time_metadata 1 -i \"{scriptPath}\" -map 0:v:0 -vf select=concatdec_select,setpts=PTS-STARTPTS -fps_mode passthrough -c:v libx264 -preset veryfast -crf 18 -movflags +faststart \"{outputPath}\"";
     }
 
     /// <summary>Runs FFmpeg to completion, or kills it and waits for it to exit when canceled.</summary>

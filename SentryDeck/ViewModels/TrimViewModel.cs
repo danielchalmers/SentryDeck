@@ -96,7 +96,7 @@ public sealed partial class TrimViewModel : ObservableObject
                     return $"{SelectionDurationText} of the {camera} camera saved. Switch cameras to save it from another angle.";
                 }
 
-                // Naming the camera matters most in the grid: stream copy can't composite it, so the export quietly saves the front camera alone.
+                // Grid exports use one angle, so name it before the user saves.
                 return $"{SelectionDurationText} of the {camera} camera selected, ready to export.";
             }
 
@@ -356,7 +356,8 @@ public sealed partial class TrimViewModel : ObservableObject
             end = mediaSource.Duration;
         }
 
-        await ExportAsync(clip, mediaSource, CameraNames.Front, start, end, $"{FileNameStamp(clip)} {FileCameraName(CameraNames.Front)} event {FormatRangeForFileName(start, end)}.mp4");
+        var camera = mediaSource.ReferenceCamera;
+        await ExportAsync(clip, mediaSource, camera, start, end, $"{FileNameStamp(clip)} {FileCameraName(camera)} event {FormatRangeForFileName(start, end)}.mp4");
     }
 
     private bool CanSaveEventClip(CamClip clip) =>

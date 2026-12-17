@@ -160,23 +160,22 @@ public sealed partial class VideoPlayerControllerTests
     }
 
     [Fact]
-    public async Task SelectingClip_WhenFrontFileMissing_ReportsNoFootage()
+    public async Task SelectingClip_WhenFrontFileMissing_PlaysRear()
     {
         using var rig = new Rig(chunkCount: 1, omitCamerasFromChunkZero: new HashSet<string> { CameraNames.Front });
 
         await rig.OpenAsync();
 
-        rig.Controller.ErrorMessage.ShouldBe("No front camera footage found.");
-        rig.Controller.IsPlaying.ShouldBeFalse();
-        rig.Controller.IsLoading.ShouldBeFalse();
-        rig.All.ShouldAllBe(player => player.OpenedPaths.Count == 0);
+        rig.Controller.ErrorMessage.ShouldBeNull();
+        rig.Back.IsPlaying.ShouldBeTrue();
+        rig.Front.OpenedPaths.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task SelectingClip_WhenAllFilesAreEncrypted_ExplainsTheEncryptionToggle()
+    public async Task SelectingClip_WhenAllFilesAreEncrypted_ExplainsHowToDecryptTheClip()
     {
         // A drive written by Tesla software 2026.20+ with "Encrypt Dashcam Recordings" on: every file exists but none is a playable MP4.
-        // The real builder probes and excludes every chunk, and the error must point at the encryption toggle, not claim missing footage.
+        // The real builder excludes every chunk, but the user can still recover this recording in the car.
         using var playlists = new TestPlaylistDirectory();
         using var rig = new Rig(chunkCount: 2, builder: playlists.CreateBuilder());
         foreach (var file in rig.Clip.Chunks.SelectMany(chunk => chunk.Files.Values))
@@ -186,7 +185,8 @@ public sealed partial class VideoPlayerControllerTests
 
         await rig.OpenAsync();
 
-        rig.Controller.ErrorMessage.ShouldBe(VideoPlayerController.EncryptedClipMessage);
+        rig.Controller.ErrorMessage.ShouldContain("padlock");
+        rig.Controller.ErrorMessage.ShouldContain("dashcam.tesla.com");
         rig.Controller.IsPlaying.ShouldBeFalse();
         rig.Front.OpenedPaths.ShouldBeEmpty();
     }
@@ -210,22 +210,21 @@ public sealed partial class VideoPlayerControllerTests
     }
 
     [Fact]
-    public async Task SelectingClip_WhenFrontFileIsEmpty_ReportsDamagedFile()
+    public async Task SelectingClip_WhenFrontFileIsEmpty_PlaysRearInstead()
     {
-        // The file is right there in the folder, so "no footage found" would send the user hunting for footage they can already see.
         using var playlists = new TestPlaylistDirectory();
         using var rig = new Rig(chunkCount: 1, builder: playlists.CreateBuilder());
         File.WriteAllBytes(rig.Files.GetPath(0, CameraNames.Front), []);
 
         await rig.OpenAsync();
 
-        rig.Controller.ErrorMessage.ShouldBe("The front camera video can't be read. The file may be damaged or incomplete.");
-        rig.Controller.IsPlaying.ShouldBeFalse();
-        rig.All.ShouldAllBe(player => player.OpenedPaths.Count == 0);
+        rig.Controller.ErrorMessage.ShouldBeNull();
+        rig.Back.IsPlaying.ShouldBeTrue();
+        rig.Front.OpenedPaths.ShouldBeEmpty();
     }
 
     [Fact]
-    public async Task SelectingClip_WhenFrontFileIsLocked_SaysAnotherProgramHasItAndPlaysOnceReleased()
+    public async Task SelectingClip_WhenFrontFileIsLocked_PlaysRearAndRestoresFrontOnReopen()
     {
         // A lock is temporary, unlike damage: the user needs to know the clip will play once the other program lets go.
         using var playlists = new TestPlaylistDirectory();
@@ -236,11 +235,11 @@ public sealed partial class VideoPlayerControllerTests
             await rig.OpenAsync();
         }
 
-        rig.Controller.ErrorMessage.ShouldBe("The front camera video can't be read because another program is using it. Close that program, then press Play to try again.");
-        rig.Controller.IsPlaying.ShouldBeFalse();
+        rig.Controller.ErrorMessage.ShouldBeNull();
+        rig.Back.IsPlaying.ShouldBeTrue();
+        rig.Front.OpenedPaths.ShouldBeEmpty();
 
-        await rig.Controller.PlayAsync();
-        await rig.Controller.WhenIdleAsync();
+        await rig.OpenAsync();
 
         rig.Controller.ErrorMessage.ShouldBeNull();
         rig.Controller.IsPlaying.ShouldBeTrue();
@@ -262,19 +261,17 @@ public sealed partial class VideoPlayerControllerTests
     }
 
     [Fact]
-    public async Task SelectingClip_WhenFrontRefusesToOpen_ReportsFailureAndPlaysNothing()
+    public async Task SelectingClip_WhenFrontRefusesToOpen_PlaysRemainingCameras()
     {
         // The playlist exists and is handed to the player, but the player itself refuses it (a codec or handle failure inside Flyleaf).
         using var rig = new Rig(chunkCount: 1, front: new FakeCameraPlayer { OpenResult = false });
 
         await rig.OpenAsync();
 
-        rig.Controller.ErrorMessage.ShouldBe("Failed to open front camera video.");
-        rig.Front.OpenedPaths.Count.ShouldBe(1);
-        rig.All.ShouldAllBe(player => player.Count("play") == 0);
-        rig.Controller.IsPlaying.ShouldBeFalse();
-        rig.Controller.IsMediaOpen.ShouldBeFalse();
-        rig.Controller.IsLoading.ShouldBeFalse();
+        rig.Controller.ErrorMessage.ShouldBeNull();
+        rig.Back.IsPlaying.ShouldBeTrue();
+        rig.Controller.OpenCameras.ShouldNotContain(CameraNames.Front);
+        rig.Controller.IsMediaOpen.ShouldBeTrue();
     }
 
     [Fact]

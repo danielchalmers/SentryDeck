@@ -75,13 +75,13 @@ public record class CamChunk
     }
 
     /// <summary>
-    /// Groups valid media files by timestamp and keeps chunks with front-camera video.
+    /// Groups valid media files by timestamp and keeps chunks with a supported camera.
     /// </summary>
     public static IReadOnlyList<CamChunk> Map(string directory)
     {
         return CamFile.FindFiles(directory)
             .GroupBy(f => f.Timestamp)
-            .Where(g => g.Any(file => file.Camera == CameraNames.Front))
+            .Where(g => g.Any(file => CameraNames.All.Contains(file.Camera)))
             .OrderBy(g => g.Key)
             .Select(g => new CamChunk(g.Key, g))
             .ToList();

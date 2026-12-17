@@ -14,6 +14,24 @@ public sealed class CamDiscoveryResilienceTests
         => File.WriteAllBytes(Path.Combine(dir, name), []);
 
     [Fact]
+    public void Map_LegacyMinuteTimestamps_GroupsThreeCamerasAndKeepsModernSeconds()
+    {
+        using var temp = new TempDirectory();
+        Touch(temp.Path, "2019-05-07_13-28-front.mp4");
+        Touch(temp.Path, "2019-05-07_13-28-left_repeater.mp4");
+        Touch(temp.Path, "2019-05-07_13-28-right_repeater.mp4");
+        Touch(temp.Path, "2019-05-07_13-29-02-front.mp4");
+        Touch(temp.Path, "2019-05-07_13-60-front.mp4");
+
+        var chunks = CamChunk.Map(temp.Path);
+
+        chunks.Count.ShouldBe(2);
+        chunks[0].Timestamp.ShouldBe(new DateTime(2019, 5, 7, 13, 28, 0));
+        chunks[0].Files.Keys.ShouldBe([CameraNames.Front, CameraNames.LeftRepeater, CameraNames.RightRepeater], ignoreOrder: true);
+        chunks[1].Timestamp.ShouldBe(new DateTime(2019, 5, 7, 13, 29, 2));
+    }
+
+    [Fact]
     public void FindFiles_SkipsCalendarInvalidFileName()
     {
         using var temp = new TempDirectory();

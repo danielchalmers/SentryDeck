@@ -285,12 +285,12 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
     }
 
     [Fact]
-    public void Build_FrontFileUnprobeable_AutoExcludesChunkForAllCameras()
+    public void Build_AllFilesUnprobeable_AutoExcludesChunkForAllCameras()
     {
         using var clipFiles = TestClipFiles.Create(chunkCount: 3);
 
-        // Corrupt chunk 1's front file: a truncated Tesla mp4 loses its tail-positioned moov, so the duration probe fails and the whole chunk must be dropped up front.
-        File.WriteAllBytes(clipFiles.GetPath(1, CameraNames.Front), TestMp4.GarbageBytes);
+        foreach (var camera in CameraNames.All)
+            File.WriteAllBytes(clipFiles.GetPath(1, camera), TestMp4.GarbageBytes);
 
         var mediaSource = Build(clipFiles.Clip);
 
@@ -311,7 +311,7 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
     }
 
     [Fact]
-    public void Build_FrontFileProbesToZeroDuration_AutoExcludesChunk()
+    public void Build_ZeroFrontDuration_UsesContinuousRearCamera()
     {
         // A chunk whose moov survived but reports zero length (an interrupted write) parses cleanly, so only the positive-duration check keeps it out.
         // Left in, it would occupy no media time while still claiming a slot, putting two chunks at the same position.
@@ -320,12 +320,15 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
 
         var mediaSource = Build(clipFiles.Clip);
 
-        mediaSource.AutoExcludedChunkIndices.ShouldBe([1]);
-        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(120));
+        mediaSource.AutoExcludedChunkIndices.ShouldBeEmpty();
+        mediaSource.ReferenceCamera.ShouldBe(CameraNames.Back);
+        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(180));
+        mediaSource.DurationOf(CameraNames.Front).ShouldBe(TimeSpan.FromSeconds(60));
+        File.ReadAllText(mediaSource.CameraPlaylistPaths[CameraNames.Front]).ShouldNotContain(clipFiles.GetFfconcatPath(2, CameraNames.Front));
     }
 
     [Fact]
-    public void Build_FrontFileClaimingHoursOfFootage_AutoExcludesChunk()
+    public void Build_ImplausibleFrontDuration_UsesContinuousRearCamera()
     {
         // A corrupt header can report an absurd but representable duration; trusted, it stretched the timeline by hours of footage that isn't there.
         using var clipFiles = TestClipFiles.Create(chunkCount: 3);
@@ -333,14 +336,16 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
 
         var mediaSource = Build(clipFiles.Clip);
 
-        mediaSource.AutoExcludedChunkIndices.ShouldBe([1]);
-        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(120));
+        mediaSource.AutoExcludedChunkIndices.ShouldBeEmpty();
+        mediaSource.ReferenceCamera.ShouldBe(CameraNames.Back);
+        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(180));
+        mediaSource.DurationOf(CameraNames.Front).ShouldBe(TimeSpan.FromSeconds(60));
+        File.ReadAllText(mediaSource.CameraPlaylistPaths[CameraNames.Front]).ShouldNotContain(clipFiles.GetFfconcatPath(2, CameraNames.Front));
     }
 
     [Fact]
-    public void Build_ChunkWithNoFrontFile_IsAutoExcluded()
+    public void Build_MissingMiddleFront_UsesContinuousRearWithoutShiftingFront()
     {
-        // The front camera drives the shared timeline, so a chunk that never had a front file is dropped before any probe -- there is nothing to measure its length against.
         using var clipFiles = TestClipFiles.Create(chunkCount: 3);
         File.Delete(clipFiles.GetPath(1, CameraNames.Front));
         var chunkWithoutFront = new CamChunk(
@@ -352,8 +357,11 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
 
         var mediaSource = Build(clip);
 
-        mediaSource.AutoExcludedChunkIndices.ShouldBe([1]);
-        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(120));
+        mediaSource.AutoExcludedChunkIndices.ShouldBeEmpty();
+        mediaSource.ReferenceCamera.ShouldBe(CameraNames.Back);
+        mediaSource.Duration.ShouldBe(TimeSpan.FromSeconds(180));
+        mediaSource.DurationOf(CameraNames.Front).ShouldBe(TimeSpan.FromSeconds(60));
+        File.ReadAllText(mediaSource.CameraPlaylistPaths[CameraNames.Front]).ShouldNotContain(clipFiles.GetFfconcatPath(2, CameraNames.Front));
     }
 
     [Fact]

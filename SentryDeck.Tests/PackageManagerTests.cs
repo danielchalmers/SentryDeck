@@ -1,8 +1,10 @@
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
+using System.Text.Json;
 
 namespace SentryDeck.Tests;
 
@@ -38,6 +40,40 @@ public sealed class PackageManagerTests : IDisposable
         }
 
         return zipPath;
+    }
+
+    [Fact]
+    public void SelectCompatibleAsset_RetiredBuild_RequiresMatchingArchitectureAbiAndDigest()
+    {
+        var digest = new string('a', 64);
+        var name = "ffmpeg-n9.1-latest-winarm64-gpl-shared-9.1.zip";
+        var release = JsonSerializer.SerializeToElement(new
+        {
+            assets = new[]
+            {
+                new { name = "ffmpeg-n10.0-latest-winarm64-gpl-shared-10.0.zip", digest = $"sha256:{digest}" },
+                new { name = "ffmpeg-n9.1-latest-win64-gpl-shared-9.1.zip", digest = "" },
+                new { name, digest = $"sha256:{digest}" },
+            },
+        });
+
+        PackageManager.SelectCompatibleAsset(release, "winarm64").ShouldBe((name, digest));
+        Should.Throw<HttpRequestException>(() => PackageManager.SelectCompatibleAsset(release, "win64"));
+    }
+
+    [Fact]
+    public void DescribeDownloadFailure_RetiredAsset_ExplainsPackageAvailability()
+    {
+        var message = PackageManager.DescribeDownloadFailure(new HttpRequestException(null, null, HttpStatusCode.NotFound));
+        message.ShouldContain("update");
+        message.ShouldNotContain("firewall");
+    }
+
+    [Fact]
+    public void IsComplete_OnlyExecutable_RejectsPartialInstallation()
+    {
+        File.Copy(Environment.ProcessPath, Path.Combine(_root, "ffmpeg.exe"));
+        PackageManager.IsComplete(_root).ShouldBeFalse();
     }
 
     [Fact]
@@ -101,6 +137,18 @@ public sealed class PackageManagerTests : IDisposable
         Directory.Exists(Path.Combine(installRoot, "ffmpeg-9.0-bin")).ShouldBeTrue();
         Directory.Exists(Path.Combine(installRoot, "ffmpeg-8.1-bin")).ShouldBeFalse();
         Directory.Exists(Path.Combine(installRoot, "ffmpeg-7.1-bin")).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void RemoveSupersededFFmpegDirectories_OlderFolderWithRecording_PreservesTheWholeFolder()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "ffmpeg-8.1-bin")).FullName;
+        File.WriteAllText(Path.Combine(folder, "recording.mp4"), "footage");
+        File.WriteAllText(Path.Combine(folder, "avcodec-62.dll"), "library");
+
+        PackageManager.RemoveSupersededFFmpegDirectories(_root, "ffmpeg-9.0-bin").ShouldBe(0);
+
+        Directory.GetFiles(folder).Length.ShouldBe(2);
     }
 
     [Fact]
@@ -181,15 +229,12 @@ public sealed class PackageManagerTests : IDisposable
         File.Exists(Path.Combine(DestinationBinPath, "ffmpeg.exe")).ShouldBeTrue();
     }
 
-    // Just enough of a PE file for its machine type: the DOS header's pointer at 0x3C, then the "PE\0\0" signature and the machine field.
     private string WriteExecutable(ushort machine)
     {
-        var bytes = new byte[0x80];
-        bytes[0] = (byte)'M';
-        bytes[1] = (byte)'Z';
-        BitConverter.GetBytes(0x40).CopyTo(bytes, 0x3C);
-        "PE\0\0"u8.CopyTo(bytes.AsSpan(0x40));
-        BitConverter.GetBytes(machine).CopyTo(bytes, 0x44);
+        // Keep a complete PE header so a truncated executable cannot pass validation just because its machine field matches.
+        var bytes = File.ReadAllBytes(Environment.ProcessPath);
+        var peOffset = BitConverter.ToInt32(bytes, 0x3C);
+        BitConverter.GetBytes(machine).CopyTo(bytes, peOffset + 4);
 
         var path = Path.Combine(_root, $"{Guid.NewGuid():N}.exe");
         File.WriteAllBytes(path, bytes);

@@ -526,7 +526,7 @@
                     <TextBlock Text="&#xECAF;" Style="{StaticResource AppGlyph}" />
                 </MenuItem.Icon>
             </MenuItem>
-            <!--  ±30s of front-camera footage around the event moment, stream-copied (no re-encode).  -->
+            <!--  ±30s of footage around the event moment.  -->
             <MenuItem Header="Save event clip…"
                       Command="{Binding PlacementTarget.Tag.Trim.SaveEventClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
@@ -1393,6 +1393,12 @@
                                         HorizontalAlignment="Center"
                                         Style="{StaticResource AccentButtonStyle}"
                                         Visibility="{Binding Error.IsEmptyState, Converter={local:BoolToVisibilityConverter}}" />
+                                <Button Content="Rescan folder"
+                                        Command="{Binding Library.RefreshClipsCommand}"
+                                        Margin="0,12,0,0"
+                                        HorizontalAlignment="Center"
+                                        Style="{StaticResource DefaultButtonStyle}"
+                                        Visibility="{Binding Error.IsEmptyState, Converter={local:BoolToVisibilityConverter}}" />
                                 <Button Content="Download FFmpeg"
                                         Command="{Binding DownloadFFmpegCommand}"
                                         Margin="0,20,0,0"
@@ -1413,6 +1419,13 @@
                 </Grid>
 
                 <StackPanel Grid.Row="1">
+                    <TextBlock Text="{Binding Playback.CameraNotice}"
+                               Padding="16,8"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Background="{DynamicResource LayerFillColorDefaultBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding Playback.HasCameraNotice, Converter={local:BoolToVisibilityConverter}}" />
+
                     <!--
                         Export progress: FFmpeg can take a while on a slow drive, and nothing else in the window changes while it runs.
                         Cancel stops FFmpeg and deletes the unfinished file.
@@ -1607,7 +1620,7 @@
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="Export trimmed clip"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="Save the marked section as an MP4 — lossless and instant (Ctrl+E)">
+                                    ToolTip="Save the marked section as an MP4 (Ctrl+E)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE792;"
                                                Style="{StaticResource AppGlyphInButton}" />

@@ -30,30 +30,41 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
 
         Directory.CreateDirectory(PlaylistDirectory);
 
-        // The remaining chunks, in original order, with their original clip index preserved so callers can map a timeline position back to a chunk in the source clip.
-        // A chunk whose front file has no readable duration (no valid moov, e.g. a truncated recording) is unplayable by FFmpeg and can crash the concat demuxer, so it is auto-excluded up front for all cameras, exactly like a caller-supplied exclusion.
+        // Keep one clock for the whole clip.
+        // Switching clocks per chunk would shift later footage onto an earlier camera's gap.
+        var candidates = Enumerable.Range(0, clip.Chunks.Count)
+            .Where(index => excludedChunkIndices?.Contains(index) != true)
+            .ToList();
         var includedIndices = new List<int>();
         var chunkDurations = new List<TimeSpan>();
-        var autoExcludedIndices = new List<int>();
-
-        for (var index = 0; index < clip.Chunks.Count; index++)
+        var referenceCamera = CameraNames.Front;
+        foreach (var camera in CameraNames.All)
         {
-            if (excludedChunkIndices is not null && excludedChunkIndices.Contains(index))
+            var indices = new List<int>();
+            var durations = new List<TimeSpan>();
+            foreach (var index in candidates)
             {
-                continue;
+                if (clip.Chunks[index].Files.TryGetValue(camera, out var file)
+                    && Mp4DurationReader.TryReadChunkDuration(file.FullPath) is { } chunkDuration)
+                {
+                    indices.Add(index);
+                    durations.Add(chunkDuration);
+                }
             }
 
-            var chunkDuration = ProbeFrontChunkDuration(clip.Chunks[index]);
-            if (chunkDuration is null)
+            // CameraNames.All puts front first, so it wins ties and a healthy front needs no further search.
+            if (indices.Count > includedIndices.Count)
             {
-                autoExcludedIndices.Add(index);
-                continue;
+                referenceCamera = camera;
+                includedIndices = indices;
+                chunkDurations = durations;
             }
 
-            includedIndices.Add(index);
-            chunkDurations.Add(chunkDuration.Value);
+            if (indices.Count == candidates.Count)
+                break;
         }
 
+        var autoExcludedIndices = candidates.Except(includedIndices).ToList();
         var chunkStarts = new List<TimeSpan>(chunkDurations.Count);
         var runningStart = TimeSpan.Zero;
         foreach (var chunkDuration in chunkDurations)
@@ -70,7 +81,6 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
         var clipToken = $"{SanitizeForFileName(clip.Name)}-{HashForFileName(clip.FullPath)}";
 
         // Build a playlist for every camera actually present in the clip -- not a fixed known set -- so HW4 B-pillar cameras (and any future camera) are surfaced instead of silently dropped.
-        // The front camera still drives the shared timeline (see ProbeFrontChunkDuration above).
         var camerasPresent = includedIndices
             .SelectMany(index => clip.Chunks[index].Files.Keys)
             .Distinct()
@@ -93,8 +103,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
                 }
 
                 // An unreadable side file is treated exactly like a missing one: this camera's playlist truncates here.
-                // The shared timeline is unaffected -- it is driven by the front camera, whose readability was already verified above.
-                if (camera != CameraNames.Front && !IsProbeable(file.FullPath))
+                if (camera != referenceCamera && !IsProbeable(file.FullPath))
                 {
                     Log.Warning(
                         "Side camera file has no readable duration (likely corrupt/truncated); truncating that camera's playlist. Camera={Camera}; File={File}",
@@ -117,7 +126,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
             WritePlaylist(playlistPath, entries);
             playlistPaths[camera] = playlistPath;
 
-            // Every entry but the last starts where the front says, so only the last file's own length decides where this camera's footage runs out.
+            // Every entry but the last starts on the shared timeline, so only the last file's own length decides where this camera's footage runs out.
             var lastFileDuration = Mp4DurationReader.TryReadDuration(entries[^1].FilePath) ?? entries[^1].Duration;
             cameraDurations[camera] = chunkStarts[entries.Count - 1] + lastFileDuration;
         }
@@ -131,29 +140,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
         // The clip's ORIGINAL start (even if that chunk was excluded), so ToMediaTime can tell an event inside excluded leading footage (snap to media time zero) from pre-clip clock skew.
         DateTime? clipStartTimestamp = clip.Chunks.Count > 0 ? clip.Chunks[0].Timestamp : null;
 
-        return new ClipMediaSource(duration, chunkStarts, playlistPaths, autoExcludedIndices, chunkTimestamps, chunkDurations, clipStartTimestamp, cameraDurations);
-    }
-
-    private static TimeSpan? ProbeFrontChunkDuration(CamChunk chunk)
-    {
-        if (!chunk.Files.TryGetValue(CameraNames.Front, out var frontFile))
-        {
-            Log.Warning(
-                "Chunk has no front camera file; excluding chunk. ChunkTimestamp={ChunkTimestamp}",
-                chunk.Timestamp);
-            return null;
-        }
-
-        if (Mp4DurationReader.TryReadChunkDuration(frontFile.FullPath) is { } duration)
-        {
-            return duration;
-        }
-
-        Log.Warning(
-            "Front camera file has no readable duration (likely corrupt/truncated); excluding chunk. ChunkTimestamp={ChunkTimestamp}; File={File}",
-            chunk.Timestamp,
-            frontFile.FullPath);
-        return null;
+        return new ClipMediaSource(duration, chunkStarts, playlistPaths, autoExcludedIndices, chunkTimestamps, chunkDurations, clipStartTimestamp, cameraDurations, referenceCamera);
     }
 
     private static bool IsProbeable(string path)

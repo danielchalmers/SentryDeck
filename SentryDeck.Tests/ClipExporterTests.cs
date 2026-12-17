@@ -76,31 +76,24 @@ public sealed class ClipExporterTests
     }
 
     [Fact]
-    public void ResolveEntries_TruncatesAtTheFirstMissingCameraFile()
+    public void ResolveEntries_MissingMiddleCameraFile_RejectsPartialExport()
     {
-        // The back camera is missing its middle chunk: an export spanning all three keeps only the first, mirroring how playback truncates that camera's playlist.
         var fixture = CreateClip(omitCamera: CameraNames.Back, omitFromChunkIndex: 1);
 
-        var entries = ClipExporter.ResolveEntries(
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(
             Request(fixture, CameraNames.Back, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(150)),
-            isSideFileReadable: _ => true);
-
-        var entry = entries.ShouldHaveSingleItem();
-        entry.FilePath.ShouldEndWith("12-00-00-back.mp4");
+            isSideFileReadable: _ => true)).Message.ShouldContain("shorter range");
     }
 
     [Fact]
-    public void ResolveEntries_TruncatesAtTheFirstUnreadableSideCameraFile()
+    public void ResolveEntries_UnreadableMiddleCameraFile_RejectsPartialExport()
     {
         // The back camera's middle chunk is present but corrupt (no readable duration): playback truncates that camera's playlist there, so the export must stop there too instead of feeding the unreadable file to FFmpeg's concat demuxer.
         var fixture = CreateClip();
 
-        var entries = ClipExporter.ResolveEntries(
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(
             Request(fixture, CameraNames.Back, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(150)),
-            isSideFileReadable: path => !path.EndsWith("12-01-00-back.mp4"));
-
-        var entry = entries.ShouldHaveSingleItem();
-        entry.FilePath.ShouldEndWith("12-00-00-back.mp4");
+            isSideFileReadable: path => !path.EndsWith("12-01-00-back.mp4"))).Message.ShouldContain("shorter range");
     }
 
     [Fact]
@@ -114,6 +107,19 @@ public sealed class ClipExporterTests
             isSideFileReadable: _ => false);
 
         entries.Count.ShouldBe(3);
+    }
+
+    [Fact]
+    public void ResolveEntries_RearIsReference_RejectsUnreadableFront()
+    {
+        var fixture = CreateClip();
+        var request = Request(fixture, CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(30)) with
+        {
+            MediaSource = fixture.Source with { ReferenceCamera = CameraNames.Back },
+        };
+
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(request, _ => false))
+            .Message.ShouldContain("front");
     }
 
     [Fact]
@@ -160,12 +166,14 @@ public sealed class ClipExporterTests
     }
 
     [Fact]
-    public void BuildArguments_StreamCopiesTheConcatScript()
+    public void BuildArguments_DiscardsKeyframePrerollBeforeEncoding()
     {
         var arguments = ClipExporter.BuildArguments(@"C:\tmp\job.ffconcat", @"C:\out\clip.mp4");
 
         arguments.ShouldContain("-f concat");
-        arguments.ShouldContain("-c copy");
+        arguments.ShouldContain("-segment_time_metadata 1");
+        arguments.ShouldContain("select=concatdec_select");
+        arguments.ShouldContain("-c:v libx264");
         arguments.ShouldContain("\"C:\\tmp\\job.ffconcat\"");
         arguments.ShouldContain("\"C:\\out\\clip.mp4\"");
     }
@@ -186,6 +194,35 @@ public sealed class ClipExporterTests
         ExportScriptFiles().ShouldBe(scriptsBefore, ignoreOrder: true);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportAsync_ExistingFile_ReplacesOnlyWithReadableOutput(bool valid)
+    {
+        using var output = new TempFile();
+        File.WriteAllText(output.Path, "original");
+        var bytes = valid ? TestMp4.BuildWithDuration(TimeSpan.FromSeconds(60)) : TestMp4.GarbageBytes;
+        var exporter = new ClipExporter(() => "ffmpeg", (_, arguments, token) =>
+        {
+            var staged = arguments.Split('"')[^2];
+            Path.GetDirectoryName(staged).ShouldBe(Path.GetDirectoryName(output.Path));
+            File.ReadAllText(output.Path).ShouldBe("original");
+            return File.WriteAllBytesAsync(staged, bytes, token);
+        });
+
+        var job = exporter.ExportAsync(Request(CreateClip(), CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(60), output.Path));
+        if (valid)
+        {
+            await job;
+            File.ReadAllBytes(output.Path).ShouldBe(bytes);
+        }
+        else
+        {
+            await Should.ThrowAsync<InvalidDataException>(job);
+            File.ReadAllText(output.Path).ShouldBe("original");
+        }
+    }
+
     [Fact]
     public async Task ExportAsync_WhenFfmpegFails_DeletesPartialOutputAndScript()
     {
@@ -193,6 +230,8 @@ public sealed class ClipExporterTests
         var fixture = CreateClip();
         using var output = new TempFile();
         var outputPath = output.Path;
+        File.WriteAllText(outputPath, "original");
+        string staged = null;
         string scriptPath = null;
 
         var exporter = new ClipExporter(
@@ -200,7 +239,8 @@ public sealed class ClipExporterTests
             (_, arguments, _) =>
             {
                 scriptPath = ScriptPathFromArguments(arguments);
-                File.WriteAllText(outputPath, "half-written");
+                staged = arguments.Split('"')[^2];
+                File.WriteAllText(staged, "half-written");
                 throw new InvalidOperationException("FFmpeg exited with code 1.");
             });
 
@@ -208,7 +248,9 @@ public sealed class ClipExporterTests
             Request(fixture, CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(60), outputPath)));
 
         scriptPath.ShouldNotBeNull();
-        File.Exists(outputPath).ShouldBeFalse();
+        File.ReadAllText(outputPath).ShouldBe("original");
+        staged.ShouldNotBeNull();
+        File.Exists(staged).ShouldBeFalse();
         File.Exists(scriptPath).ShouldBeFalse();
     }
 
@@ -219,6 +261,8 @@ public sealed class ClipExporterTests
         var fixture = CreateClip();
         using var output = new TempFile();
         var outputPath = output.Path;
+        File.WriteAllText(outputPath, "original");
+        string staged = null;
         string scriptPath = null;
         using var cancellation = new CancellationTokenSource();
 
@@ -227,7 +271,8 @@ public sealed class ClipExporterTests
             async (_, arguments, cancellationToken) =>
             {
                 scriptPath = ScriptPathFromArguments(arguments);
-                await File.WriteAllTextAsync(outputPath, "half-written", CancellationToken.None);
+                staged = arguments.Split('"')[^2];
+                await File.WriteAllTextAsync(staged, "half-written", CancellationToken.None);
                 cancellation.Cancel();
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             });
@@ -236,7 +281,9 @@ public sealed class ClipExporterTests
             Request(fixture, CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(60), outputPath),
             cancellation.Token));
 
-        File.Exists(outputPath).ShouldBeFalse();
+        File.ReadAllText(outputPath).ShouldBe("original");
+        staged.ShouldNotBeNull();
+        File.Exists(staged).ShouldBeFalse();
         File.Exists(scriptPath).ShouldBeFalse();
     }
 
@@ -266,14 +313,17 @@ public sealed class ClipExporterTests
         var fixture = CreateClip();
         using var output = new TempFile();
         var outputPath = output.Path;
+        File.WriteAllText(outputPath, "original");
+        string staged = null;
         FileStream scanner = null;
 
         var exporter = new ClipExporter(
             () => @"C:\ffmpeg",
-            (_, _, _) =>
+            (_, arguments, _) =>
             {
-                File.WriteAllText(outputPath, "half-written");
-                scanner = new FileStream(outputPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+                staged = arguments.Split('"')[^2];
+                File.WriteAllText(staged, "half-written");
+                scanner = new FileStream(staged, FileMode.Open, FileAccess.Read, FileShare.Read);
                 _ = Task.Delay(100).ContinueWith(_ => scanner.Dispose(), TaskScheduler.Default);
                 throw new InvalidOperationException("FFmpeg exited with code 1.");
             });
@@ -281,7 +331,9 @@ public sealed class ClipExporterTests
         await Should.ThrowAsync<InvalidOperationException>(() => exporter.ExportAsync(
             Request(fixture, CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(60), outputPath)));
 
-        File.Exists(outputPath).ShouldBeFalse();
+        File.ReadAllText(outputPath).ShouldBe("original");
+        staged.ShouldNotBeNull();
+        File.Exists(staged).ShouldBeFalse();
     }
 
     // True once the file is deleted (or already gone); false while another process still holds it open.

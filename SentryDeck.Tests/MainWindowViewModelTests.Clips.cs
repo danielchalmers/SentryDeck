@@ -826,6 +826,25 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task Reload_OnlyRememberedFolderIsOffline_OffersRecoveryAndFindsItOnRescan()
+    {
+        using var temp = new TempDirectory();
+        var folder = Path.Combine(temp.Path, "TeslaCam");
+        var settings = new SettingsStore(Path.Combine(temp.Path, "settings.json"));
+        settings.SavePickedFolders([folder]);
+        var (vm, scanned) = Launch(settings);
+
+        await vm.Library.ReloadAsync();
+
+        vm.Error.Title.ShouldBe("Folder unavailable");
+        vm.Error.Details.ShouldContain(folder);
+        Directory.CreateDirectory(folder);
+        await vm.Library.ReloadAsync();
+        scanned.ShouldBe([folder]);
+        vm.Error.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Reload_NoRememberedFolderIsThere_FindsDrivesAsBefore()
     {
         using var settingsFolder = new TempDirectory();
@@ -996,7 +1015,8 @@ public sealed partial class MainWindowViewModelTests
     private (MainWindowViewModel Vm, VideoPlayerController Controller, FakeCameraPlayer Front) CreateRescannableViewModel(Func<string, IReadOnlyList<CamClip>> scan)
     {
         var front = new FakeCameraPlayer();
-        var controller = BuildFourCameraController(front);
+        var players = SixCameras.ToDictionary(camera => camera, camera => (ICameraPlayer)(camera == CameraNames.Front ? front : new FakeCameraPlayer()));
+        var controller = new VideoPlayerController(players, CameraNames.Front, _playlists.CreateBuilder());
         var vm = new MainWindowViewModel(
             () => controller,
             clipLoader: scan,

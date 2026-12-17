@@ -37,6 +37,17 @@
                        Value="1"
                        KeyPath="yes" />
         <!-- No wildcard RemoveFile here: every upgrade uninstalls the old version first, so it would delete anything the app keeps next to the exe. -->
+        <RemoveFile Id="Cleanffmpeg" Property="FFMPEGREMOVE" Name="ffmpeg.exe" On="uninstall" />
+        <RemoveFile Id="Cleanffplay" Property="FFMPEGREMOVE" Name="ffplay.exe" On="uninstall" />
+        <RemoveFile Id="Cleanffprobe" Property="FFMPEGREMOVE" Name="ffprobe.exe" On="uninstall" />
+        <RemoveFile Id="Cleanavcodec" Property="FFMPEGREMOVE" Name="avcodec-63.dll" On="uninstall" />
+        <RemoveFile Id="Cleanavformat" Property="FFMPEGREMOVE" Name="avformat-63.dll" On="uninstall" />
+        <RemoveFile Id="Cleanavutil" Property="FFMPEGREMOVE" Name="avutil-61.dll" On="uninstall" />
+        <RemoveFile Id="Cleanavdevice" Property="FFMPEGREMOVE" Name="avdevice-63.dll" On="uninstall" />
+        <RemoveFile Id="Cleanavfilter" Property="FFMPEGREMOVE" Name="avfilter-12.dll" On="uninstall" />
+        <RemoveFile Id="Cleanswresample" Property="FFMPEGREMOVE" Name="swresample-7.dll" On="uninstall" />
+        <RemoveFile Id="Cleanswscale" Property="FFMPEGREMOVE" Name="swscale-10.dll" On="uninstall" />
+        <RemoveFolder Id="RemoveFFmpegFolder" Property="FFMPEGREMOVE" On="uninstall" />
         <RemoveFolder Directory="INSTALLFOLDER" On="uninstall" />
         <RemoveFolder Directory="SentryDeckRoot" On="uninstall" />
       </Component>
@@ -48,8 +59,12 @@
                   ExeCommand="&quot;[WindowsFolder]explorer.exe&quot; &quot;[#SentryDeck.exe]&quot;"
                   Return="asyncNoWait" />
 
+    <!-- Preserve the download during upgrades and remove only the known binaries on full uninstall. -->
+    <SetProperty Id="FFMPEGREMOVE" Value="[INSTALLFOLDER]ffmpeg-9.0-bin\"
+                 Before="RemoveFiles" Sequence="execute" Condition='REMOVE~="ALL" AND NOT UPGRADINGPRODUCTCODE' />
+
     <InstallExecuteSequence>
-      <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT Installed" />
+      <Custom Action="LaunchApp" After="InstallFinalize" Condition="NOT Installed AND UILevel &gt; 2" />
     </InstallExecuteSequence>
   </Package>
 </Wix>

@@ -58,8 +58,8 @@ public partial record class CamFile
             return null;
         }
 
-        // The regex only checks digit counts, so a pattern-valid but calendar-invalid name (e.g. month 13) reaches here; TryParseExact skips it instead of throwing and aborting the whole scan.
-        if (!DateTime.TryParseExact(match.Groups["date"].Value, "yyyy-MM-dd_HH-mm-ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp))
+        // Invalid calendar dates must not abort the entire scan.
+        if (!DateTime.TryParseExact(match.Groups["date"].Value, TimestampFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var timestamp))
         {
             return null;
         }
@@ -71,8 +71,11 @@ public partial record class CamFile
         return new CamFile(path, timestamp, camera, copyNumber);
     }
 
+    // Early TeslaCam filenames omitted seconds even when the event folder included them.
+    private static readonly string[] TimestampFormats = ["yyyy-MM-dd_HH-mm-ss", "yyyy-MM-dd_HH-mm"];
+
     // Anchored on both ends: an unanchored match picked up macOS "._" resource-fork files and names like "x.mp4.tmp.mp4", and on NTFS the "._" twin sorts first and displaced the real video.
     // The camera is a plain identifier followed by an optional "-N" copy suffix, so "front-2.mp4" is a copy of front rather than a camera called "front-2".
-    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2})-(?<camera>[a-z][a-z0-9_]*?)(?:-(?<copy>\d{1,3}))?\.mp4$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?<date>\d{4}-\d{2}-\d{2}_\d{2}-\d{2}(?:-\d{2})?)-(?<camera>[a-z][a-z0-9_]*?)(?:-(?<copy>\d{1,3}))?\.mp4$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex FileNameRegex();
 }
