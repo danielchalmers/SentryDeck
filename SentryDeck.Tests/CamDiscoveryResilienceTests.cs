@@ -59,6 +59,21 @@ public sealed class CamDiscoveryResilienceTests
     }
 
     [Fact]
+    public void FindClips_LooseFilesAndNestedEvents_FindsBothAndKeepsChunkOrder()
+    {
+        using var temp = new TempDirectory();
+        Touch(temp.Path, "2025-10-01_10-01-00-front.MP4");
+        Touch(temp.Path, "2025-10-01_10-00-00-back.mp4");
+        Touch(CreateSubDir(temp.Path, "saved"), "2025-10-02_10-00-00-front.mp4");
+
+        var clips = CamClip.FindClips(temp.Path).ToList();
+
+        clips.Count.ShouldBe(2);
+        clips[0].Chunks.Select(c => c.Timestamp.Minute).ShouldBe([0, 1]);
+        clips[1].Name.ShouldBe("saved");
+    }
+
+    [Fact]
     public void FindClips_OneCalendarInvalidFileDoesNotDiscardOtherClips()
     {
         using var temp = new TempDirectory();

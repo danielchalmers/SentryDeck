@@ -50,7 +50,7 @@ public partial record class CamFile
 
     public override string ToString() => $"{Camera}";
 
-    private static CamFile TryMap(string path)
+    internal static CamFile TryMap(string path)
     {
         var match = FileNameRegex().Match(Path.GetFileName(path));
         if (!match.Success)

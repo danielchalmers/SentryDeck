@@ -36,26 +36,26 @@ public record class CamChunk
 
         foreach (var group in files.GroupBy(file => file.Camera))
         {
+            if (group.Count() == 1)
+            {
+                map[group.Key] = group.First();
+                continue;
+            }
+
             var candidates = group
                 .OrderBy(file => IsEmpty(file) ? 1 : 0)
                 .ThenBy(file => file.CopyNumber)
                 .ToList();
 
-            var chosen = candidates.Count == 1
-                ? candidates[0]
-                : candidates.FirstOrDefault(file => Mp4DurationReader.TryReadChunkDuration(file.FullPath) is not null) ?? candidates[0];
+            var chosen = candidates.FirstOrDefault(file => Mp4DurationReader.TryReadChunkDuration(file.FullPath) is not null) ?? candidates[0];
 
             map[group.Key] = chosen;
-
-            if (candidates.Count > 1)
-            {
-                Log.Debug(
-                    "Several files for one camera at one timestamp; using one and ignoring the rest. Camera={Camera}; Timestamp={Timestamp}; Using={UsedPath}; Ignored={IgnoredPaths}",
-                    group.Key,
-                    chosen.Timestamp,
-                    chosen.FullPath,
-                    candidates.Where(file => !ReferenceEquals(file, chosen)).Select(file => file.FullPath).ToArray());
-            }
+            Log.Debug(
+                "Several files for one camera at one timestamp; using one and ignoring the rest. Camera={Camera}; Timestamp={Timestamp}; Using={UsedPath}; Ignored={IgnoredPaths}",
+                group.Key,
+                chosen.Timestamp,
+                chosen.FullPath,
+                candidates.Where(file => !ReferenceEquals(file, chosen)).Select(file => file.FullPath).ToArray());
         }
 
         return map;
@@ -79,7 +79,12 @@ public record class CamChunk
     /// </summary>
     public static IReadOnlyList<CamChunk> Map(string directory)
     {
-        return CamFile.FindFiles(directory)
+        return Map(CamFile.FindFiles(directory));
+    }
+
+    internal static IReadOnlyList<CamChunk> Map(IEnumerable<CamFile> files)
+    {
+        return files
             .GroupBy(f => f.Timestamp)
             .Where(g => g.Any(file => CameraNames.All.Contains(file.Camera)))
             .OrderBy(g => g.Key)
