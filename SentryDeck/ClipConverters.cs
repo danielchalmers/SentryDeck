@@ -1,10 +1,8 @@
 using System.Globalization;
-using System.IO;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Markup;
 using System.Windows.Media;
-using System.Windows.Media.Imaging;
 
 namespace SentryDeck;
 
@@ -122,45 +120,6 @@ public sealed class ClipDurationConverter : MarkupExtension, IValueConverter
         return minutes < 60
             ? $"~{minutes} min"
             : $"~{minutes / 60}h {minutes % 60}m";
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
-        => throw new NotSupportedException();
-}
-
-/// <summary>
-/// Loads a clip thumbnail, or returns null when the file is missing or can't be decoded.
-/// The clip card shows its missing-thumbnail glyph whenever this image is null, so a corrupt or zero-byte thumb.png gets the glyph too instead of an empty tile.
-/// </summary>
-public sealed class ThumbnailConverter : MarkupExtension, IValueConverter
-{
-    public override object ProvideValue(IServiceProvider serviceProvider) => this;
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        var path = value as string;
-        if (string.IsNullOrEmpty(path) || !File.Exists(path))
-            return null;
-
-        try
-        {
-            // Decode from a stream, not UriSource: for a URI, WPF first asks URLMON which security zone the file belongs to, and that COM round trip cost the UI thread about a second across the first screen of the clip list at startup.
-            // OnLoad reads the whole image during EndInit, so the stream can be closed right after.
-            // No IgnoreImageCache: the image cache is keyed by URI, and with only a stream WPF throws trying to evict a null key.
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var bitmap = new BitmapImage();
-            bitmap.BeginInit();
-            bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            bitmap.DecodePixelWidth = 192;
-            bitmap.StreamSource = stream;
-            bitmap.EndInit();
-            bitmap.Freeze();
-            return bitmap;
-        }
-        catch
-        {
-            return null;
-        }
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)

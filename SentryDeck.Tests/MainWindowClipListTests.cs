@@ -200,6 +200,8 @@ public sealed class MainWindowClipListTests
         list.BeginInit();
         list.ItemsSource = GroupedView(rows);
         list.GroupStyle.Add(new GroupStyle());
+        ScrollViewer.SetCanContentScroll(list, true);
+        VirtualizingPanel.SetScrollUnit(list, ScrollUnit.Pixel);
         VirtualizingPanel.SetIsVirtualizingWhenGrouping(list, true);
         VirtualizingPanel.SetVirtualizationMode(list, VirtualizationMode.Recycling);
         list.EndInit();
