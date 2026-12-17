@@ -24,6 +24,24 @@ public sealed class ClipPlaylistTests
     }
 
     [Fact]
+    public void SetClips_CurrentClipMoves_KeepsSelectionAndNavigatesNewOrder()
+    {
+        var playlist = new ClipPlaylist();
+        var clips = TestClips.Create(3);
+        playlist.SetClips([clips[1]]);
+        playlist.MoveTo(0);
+        var changes = 0;
+        playlist.CurrentClipChanged += (_, _) => changes++;
+
+        playlist.SetClips(clips, keepCurrent: true);
+
+        changes.ShouldBe(0);
+        playlist.CurrentIndex.ShouldBe(1);
+        playlist.MoveNext().ShouldBeTrue();
+        playlist.CurrentClip.ShouldBeSameAs(clips[2]);
+    }
+
+    [Fact]
     public void MoveNext_SelectsFirstClipWhenNothingIsSelected()
     {
         var playlist = new ClipPlaylist();

@@ -275,9 +275,9 @@ public sealed partial class PlaybackViewModel : ObservableObject
     }
 
     /// <summary>Replaces the player's playlist, which Next and Previous walk.</summary>
-    public void SetPlaylist(IEnumerable<CamClip> clips)
+    public void SetPlaylist(IEnumerable<CamClip> clips, bool keepCurrent = false)
     {
-        _playerController?.LoadClips(clips);
+        _playerController?.Playlist.SetClips(clips, keepCurrent);
         NotifyNavigationChanged();
     }
 
@@ -307,6 +307,13 @@ public sealed partial class PlaybackViewModel : ObservableObject
     /// </summary>
     public Task ReopenAsync(CamClip clip, TimeSpan position, bool play) =>
         _playerController?.ReopenAsync(clip, position, play) ?? Task.CompletedTask;
+
+    // ClipIndex reuses chunk objects only when the file fingerprint still matches and duplicate resolution is unnecessary.
+    internal bool CanKeepPlaying(CamClip current, CamClip rescanned) =>
+        ReferenceEquals(current, _playerController?.OpenedClip)
+        && ReferenceEquals(current, CurrentClip)
+        && current.Event == rescanned.Event
+        && ReferenceEquals(current.Chunks, rescanned.Chunks);
 
     /// <summary>Where the viewer is in the open clip, or null while no clip is open.</summary>
     public PlaybackPlace CurrentPlace => _playerController is { IsMediaOpen: true, CurrentClip: { } clip } controller

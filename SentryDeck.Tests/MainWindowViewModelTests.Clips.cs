@@ -1058,6 +1058,45 @@ public sealed partial class MainWindowViewModelTests
         await controller.WhenIdleAsync();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RefreshClips_IndexReusesFootage_LeavesPlayersUntouched(bool playing)
+    {
+        using var files = TestClipFiles.Create(chunkCount: 2);
+        var index = new ClipIndex();
+        var (vm, controller, front) = CreateRescannableViewModel(_ => index.Scan(files.RootPath));
+        await OpenClipAsync(vm, controller, files.Clip);
+        if (!playing)
+            await controller.PauseAsync();
+        var opened = controller.OpenedClip;
+        var calls = front.Calls.Count;
+
+        await vm.Library.RefreshClipsCommand.ExecuteAsync(null);
+        await controller.WhenIdleAsync();
+
+        front.Calls.Count.ShouldBe(calls);
+        controller.IsPlaying.ShouldBe(playing);
+        controller.CurrentClip.ShouldBeSameAs(opened);
+        vm.Library.ListSelection.ShouldBeSameAs(opened);
+    }
+
+    [Fact]
+    public async Task RefreshClips_RecordingReplaced_ReopensTheChangedClip()
+    {
+        using var files = TestClipFiles.Create(chunkCount: 2);
+        var index = new ClipIndex();
+        var (vm, controller, front) = CreateRescannableViewModel(_ => index.Scan(files.RootPath));
+        await OpenClipAsync(vm, controller, files.Clip);
+        File.SetLastWriteTimeUtc(files.GetPath(1, CameraNames.Front), DateTime.UtcNow.AddMinutes(-5));
+
+        await vm.Library.RefreshClipsCommand.ExecuteAsync(null);
+        await controller.WhenIdleAsync();
+
+        front.Count("open").ShouldBe(2);
+        controller.IsPlaying.ShouldBeTrue();
+    }
+
     [Fact]
     public async Task RefreshClips_WhilePlaying_KeepsPlayingTheClipFromWhereItWas()
     {

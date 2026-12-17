@@ -38,16 +38,18 @@ public sealed class ClipPlaylist
     public event EventHandler<CamClip> CurrentClipChanged;
     public event EventHandler PlaylistChanged;
 
-    public void SetClips(IEnumerable<CamClip> clips)
+    public void SetClips(IEnumerable<CamClip> clips, bool keepCurrent = false)
     {
+        var current = keepCurrent ? CurrentClip : null;
         _clips.Clear();
         _clips.AddRange(clips ?? []);
-        _currentIndex = -1;
+        _currentIndex = current is null ? -1 : _clips.FindIndex(clip => ReferenceEquals(clip, current));
         _removedCurrentIndex = -1;
 
         Log.Debug("Playlist set. ClipCount={ClipCount}", _clips.Count);
         PlaylistChanged?.Invoke(this, EventArgs.Empty);
-        CurrentClipChanged?.Invoke(this, CurrentClip);
+        if (_currentIndex < 0)
+            CurrentClipChanged?.Invoke(this, CurrentClip);
     }
 
     public bool MoveNext()

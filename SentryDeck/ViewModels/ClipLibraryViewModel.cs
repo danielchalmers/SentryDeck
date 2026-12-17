@@ -180,18 +180,16 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
     public Task LoadClipsAsync(IEnumerable<string> roots) => LoadClipsAsync(roots, null);
 
-    internal async Task LoadClipsAsync(IEnumerable<string> roots, Action initializePlayer)
+    internal async Task LoadClipsAsync(IEnumerable<string> roots, Action initializePlayer, bool refresh = false)
     {
         _error.Clear();
-        _allClips.Clear();
-        _filteredClips = null;
-        _searchFields.Clear();
-        SelectedClip = null;
         IsLoadingClips = true;
-
-        // Clear the list right away so a (re)scan visibly empties it and shows the loading bar before refilling.
-        OnPropertyChanged(nameof(FilteredClips));
-        OnPropertyChanged(nameof(ClipCount));
+        if (!refresh)
+        {
+            ClearLibrary();
+            OnPropertyChanged(nameof(FilteredClips));
+            OnPropertyChanged(nameof(ClipCount));
+        }
 
         try
         {
@@ -201,6 +199,26 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             initializePlayer?.Invoke();
             var result = await scan;
             _scannedRoots = result.Roots;
+
+            // Use the current selection after the scan, since the viewer may have moved on while the disk was busy.
+            var place = refresh ? _playback.CurrentPlace : null;
+            var rescanned = place is null || result.Errors.Count != 0 ? null
+                : result.Clips.FirstOrDefault(clip => string.Equals(clip.FullPath, place.ClipPath, StringComparison.OrdinalIgnoreCase));
+            if (refresh)
+            {
+                if (rescanned is not null && SelectedClip is { } current && _playback.CanKeepPlaying(current, rescanned))
+                {
+                    _allClips.Clear();
+                    _allClips.AddRange(result.Clips.Select(clip => ReferenceEquals(clip, rescanned) ? current : clip));
+                    _filteredClips = null;
+                    _searchFields.Clear();
+                    _playback.SetPlaylist(Enumerable.Reverse(_allClips), keepCurrent: true);
+                    return;
+                }
+
+                await _playback.StopPlayerAsync();
+                ClearLibrary();
+            }
 
             // A notice over an empty library stays until a scan finds clips: dismissing it would only uncover "Select a clip to begin" beside an empty list.
             // It covers only the video area, so the sidebar can still pick a folder or rescan.
@@ -241,6 +259,12 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
             // A search typed before the player existed (while FFmpeg was still missing) never reached it, so every new playlist gets the search too.
             _playback.SetNavigationFilter(MatchesFilter);
+
+            if (rescanned is not null && !_error.IsVisible)
+            {
+                _playback.ResumeAt(place);
+                SelectedClip = rescanned;
+            }
         }
         finally
         {
@@ -604,31 +628,14 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     }
 
     [RelayCommand(CanExecute = nameof(CanRefreshClips))]
-    private async Task RefreshClipsAsync()
+    private Task RefreshClipsAsync() => LoadClipsAsync(RootSource(), null, refresh: true);
+
+    private void ClearLibrary()
     {
-        Log.Debug("Refreshing clips");
-
-        // A rescan is for picking up newly copied footage, so the clip being reviewed carries on where it was rather than closing and leaving the user to find it and seek back.
-        // Only a clip still in the player is reopened: one the user stopped stays closed.
-        var openClipPath = SelectedClip is { } selected && ReferenceEquals(selected, _playback.NowPlayingClip) ? selected.FullPath : null;
-        var place = _playback.CurrentPlace;
-
-        await _playback.StopPlayerAsync();
-        await ReloadAsync();
-
-        // Opening a clip clears the notice over the video, which would hide why another folder's clips are missing.
-        if (openClipPath is null || _error.IsVisible)
-        {
-            return;
-        }
-
-        // The scan read every clip into a new object, so the open clip is found again by its folder.
-        var rescanned = _allClips.FirstOrDefault(clip => string.Equals(clip.FullPath, openClipPath, StringComparison.OrdinalIgnoreCase));
-        if (rescanned is not null)
-        {
-            _playback.ResumeAt(place);
-            SelectedClip = rescanned;
-        }
+        _allClips.Clear();
+        _filteredClips = null;
+        _searchFields.Clear();
+        SelectedClip = null;
     }
 
     private bool CanRefreshClips => !IsLoadingClips;
