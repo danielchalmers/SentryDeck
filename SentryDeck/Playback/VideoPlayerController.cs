@@ -63,8 +63,9 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
     /// </summary>
     internal static readonly TimeSpan EndSeekMargin = TimeSpan.FromMilliseconds(100);
 
-    private readonly string _primaryCamera;
-    private readonly ICameraPlayer _primaryPlayer;
+    private readonly string _preferredCamera;
+    private string _primaryCamera;
+    private ICameraPlayer _primaryPlayer;
     private readonly IReadOnlyDictionary<string, ICameraPlayer> _players;
     private readonly IClipMediaSourceBuilder _mediaSourceBuilder;
     private readonly SemaphoreSlim _operationLock = new(1, 1);
@@ -100,7 +101,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
 
     /// <param name="players">Camera players keyed by camera name.
     /// Every present camera is played; the clip decides which are actually opened.</param>
-    /// <param name="primaryCamera">The camera that drives the shared clock, is required to open, and anchors corrupt-chunk recovery (front on a real Tesla).</param>
+    /// <param name="primaryCamera">The preferred clock for playback and recovery when the footage is available.</param>
     /// <param name="mediaSourceBuilder">Builds each clip's playlists; defaults to the ffconcat builder.</param>
     public VideoPlayerController(
         IReadOnlyDictionary<string, ICameraPlayer> players,
@@ -120,6 +121,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
             throw new ArgumentException($"The primary camera '{primaryCamera}' has no player.", nameof(primaryCamera));
         }
 
+        _preferredCamera = primaryCamera;
         _primaryCamera = primaryCamera;
         _primaryPlayer = primaryPlayer;
         _players = players;
@@ -170,6 +172,8 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
     /// Exposed so callers can map wall-clock instants (e.g. event timestamps) onto the actual playing media time via <see cref="ClipMediaSource.ToMediaTime"/> and read <see cref="ClipMediaSource.GapPositions"/>, rather than re-deriving a timeline estimate of their own.
     /// </summary>
     public ClipMediaSource OpenedMediaSource => _session is { IsOpen: true } session ? session.Source : null;
+
+    internal IEnumerable<string> OpenCameras => _session?.OpenCameras ?? [];
 
     /// <summary>
     /// The clip <see cref="OpenedMediaSource"/> belongs to, or null when nothing is open; it changes along with <see cref="OpenedMediaSource"/>.
@@ -527,9 +531,13 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
                 mediaSource.AutoExcludedChunkIndices);
         }
 
-        if (!mediaSource.CameraPlaylistPaths.ContainsKey(_primaryCamera))
+        _primaryCamera = _preferredCamera == CameraNames.Front ? mediaSource.ReferenceCamera : _preferredCamera;
+        if (!_players.ContainsKey(_primaryCamera))
+            _primaryCamera = _preferredCamera;
+        _primaryPlayer = _players[_primaryCamera];
+        if (!mediaSource.CameraPlaylistPaths.Keys.Any(_players.ContainsKey))
         {
-            // A fully encrypted clip lands here too: the builder finds no readable moov in any front file and excludes every chunk.
+            // A fully encrypted clip lands here too: the builder finds no readable moov in any file and excludes every chunk.
             // Telling these apart means opening the clip's files, which can stall on a slow or disconnected drive, so it runs off the UI thread like the build.
             var reason = await Task.Run(
                 () => EncryptedClipDetector.LooksEncrypted(clip) ? EncryptedClipMessage : DescribeUnplayablePrimary(clip),
@@ -538,7 +546,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
             ErrorMessage = reason;
 
             Log.Warning(
-                "Cannot open clip because the primary camera is missing. PrimaryCamera={PrimaryCamera}; ClipName={ClipName}; Cameras={Cameras}; Reason={Reason}",
+                "Cannot open clip because no camera has readable footage. PrimaryCamera={PrimaryCamera}; ClipName={ClipName}; Cameras={Cameras}; Reason={Reason}",
                 _primaryCamera,
                 clip.Name,
                 mediaSource.CameraPlaylistPaths.Keys.Order().ToArray(),
@@ -562,12 +570,21 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         var results = await Task.WhenAll(opens);
         token.ThrowIfCancellationRequested();
 
-        if (!results.Single(result => result.Key == _primaryCamera).Opened)
+        var opened = results.Where(result => result.Opened).Select(result => result.Key).ToHashSet();
+        if (opened.Count == 0)
         {
             ErrorMessage = $"Failed to open {CameraNames.DisplayName(_primaryCamera)} camera video.";
             return;
         }
 
+        if (!opened.Contains(_primaryCamera))
+        {
+            _primaryCamera = opened.MaxBy(mediaSource.DurationOf);
+            _primaryPlayer = _players[_primaryCamera];
+            Duration = mediaSource.DurationOf(_primaryCamera);
+        }
+
+        session.OpenCameras = opened;
         ApplyPlaybackSpeed();
 
         var start = Clamp(startPosition, TimeSpan.Zero, SeekableEnd);
@@ -1044,6 +1061,9 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
     {
         if (!ReferenceEquals(sender, _primaryPlayer))
         {
+            if (_session is { IsOpen: true } playing && playing.OpenCameras.Remove(CameraNameOf(sender)))
+                OnPropertyChanged(nameof(OpenedMediaSource));
+
             Log.Warning(e.ErrorException, "Side camera playback failed. Camera={Camera}; ClipName={ClipName}", CameraNameOf(sender), CurrentClip?.Name);
             return;
         }
@@ -1065,7 +1085,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
             // That gets the same recovery as a premature end; only a failure at the very end is reported as-is.
             if (Duration - failurePosition > PrematureEndTolerance)
             {
-                Log.Warning(e.ErrorException, "Front camera playback failed mid-clip; attempting recovery. ClipName={ClipName}; Position={Position}", session.Clip.Name, failurePosition);
+                Log.Warning(e.ErrorException, "Primary camera playback failed mid-clip; attempting recovery. ClipName={ClipName}; Position={Position}", session.Clip.Name, failurePosition);
                 await RecoverAsync(session, failurePosition, wasPlaying, token);
                 return;
             }
@@ -1271,7 +1291,9 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         /// </summary>
         public IReadOnlyDictionary<ICameraPlayer, TimeSpan> SeekLimits { get; set; } = new Dictionary<ICameraPlayer, TimeSpan>();
 
-        /// <summary>True once every camera is open and positioned; false while opening, after a failure, or once replaced.</summary>
+        public HashSet<string> OpenCameras { get; set; } = [];
+
+        /// <summary>True once the available cameras are open and positioned.</summary>
         public bool IsOpen { get; set; }
 
         public HashSet<int> ExcludedChunks { get; } = [];

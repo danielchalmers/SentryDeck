@@ -132,12 +132,10 @@ public partial record class CamClip
 
     private static TimeSpan RecordedLengthOrNominal(CamChunk chunk, TimeSpan nominalChunk)
     {
-        if (chunk.Files.TryGetValue(CameraNames.Front, out var front)
-            && Mp4DurationReader.TryReadDuration(front.FullPath) is { } recorded
-            && recorded > TimeSpan.Zero)
+        foreach (var camera in CameraNames.All)
         {
-            // Capped at the nominal length so a corrupt header claiming hours can only shorten the estimate, never inflate it.
-            return recorded < nominalChunk ? recorded : nominalChunk;
+            if (chunk.Files.TryGetValue(camera, out var file) && Mp4DurationReader.TryReadChunkDuration(file.FullPath) is { } recorded)
+                return recorded < nominalChunk ? recorded : nominalChunk;
         }
 
         return nominalChunk;

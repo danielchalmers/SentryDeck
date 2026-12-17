@@ -117,6 +117,19 @@ public sealed class ClipExporterTests
     }
 
     [Fact]
+    public void ResolveEntries_RearIsReference_RejectsUnreadableFront()
+    {
+        var fixture = CreateClip();
+        var request = Request(fixture, CameraNames.Front, TimeSpan.Zero, TimeSpan.FromSeconds(30)) with
+        {
+            MediaSource = fixture.Source with { ReferenceCamera = CameraNames.Back },
+        };
+
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(request, _ => false))
+            .Message.ShouldContain("front");
+    }
+
+    [Fact]
     public void ResolveEntries_NoFootageForCameraInRange_Throws()
     {
         var fixture = CreateClip(omitCamera: CameraNames.LeftRepeater, omitFromChunkIndex: 0);

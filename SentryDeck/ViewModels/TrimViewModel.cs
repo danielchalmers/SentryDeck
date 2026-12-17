@@ -356,7 +356,8 @@ public sealed partial class TrimViewModel : ObservableObject
             end = mediaSource.Duration;
         }
 
-        await ExportAsync(clip, mediaSource, CameraNames.Front, start, end, $"{FileNameStamp(clip)} {FileCameraName(CameraNames.Front)} event {FormatRangeForFileName(start, end)}.mp4");
+        var camera = mediaSource.ReferenceCamera;
+        await ExportAsync(clip, mediaSource, camera, start, end, $"{FileNameStamp(clip)} {FileCameraName(camera)} event {FormatRangeForFileName(start, end)}.mp4");
     }
 
     private bool CanSaveEventClip(CamClip clip) =>

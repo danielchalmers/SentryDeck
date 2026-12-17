@@ -2,7 +2,7 @@ namespace SentryDeck;
 
 /// <summary>
 /// Per-camera ffconcat playlists covering an entire clip, so playback can flow continuously across chunk boundaries without reopening media.
-/// <see cref="AutoExcludedChunkIndices"/> lists original chunk indices the builder dropped on its own (front file unreadable), beyond any caller-supplied exclusions, so callers can keep their position-to-chunk mapping in sync with the shrunken timeline.
+/// <see cref="AutoExcludedChunkIndices"/> lists original chunk indices the builder dropped on its own (reference file unreadable), beyond any caller-supplied exclusions, so callers can keep their position-to-chunk mapping in sync with the shrunken timeline.
 /// </summary>
 /// <remarks>
 /// Playback concatenates the included chunks back-to-back, so media time is NOT proportional to wall-clock time whenever chunks were skipped (deleted/corrupt/excluded/Sentry idle periods): media time simply has no gap where wall-clock time does.
@@ -16,7 +16,8 @@ public sealed record class ClipMediaSource(
     IReadOnlyList<DateTime> ChunkTimestamps = null,
     IReadOnlyList<TimeSpan> ChunkDurations = null,
     DateTime? ClipStartTimestamp = null,
-    IReadOnlyDictionary<string, TimeSpan> CameraDurations = null)
+    IReadOnlyDictionary<string, TimeSpan> CameraDurations = null,
+    string ReferenceCamera = CameraNames.Front)
 {
     /// <summary>
     /// How large a wall-clock gap between consecutive included chunks must be before it counts as a real discontinuity worth marking on the timeline, rather than the normal small skew between a chunk's nominal timestamp and the previous chunk's probed end.
@@ -32,7 +33,7 @@ public sealed record class ClipMediaSource(
     /// <summary>
     /// How far into the shared timeline <paramref name="camera"/>'s own footage runs, which can be short of <see cref="Duration"/>.
     /// A missing or unreadable later file truncates that camera's playlist, and Tesla's side files often stop a few hundred milliseconds before the front file of the same minute.
-    /// A player seeked past the end of its own footage has no frame to land on, so callers need this per camera rather than the front-driven <see cref="Duration"/>.
+    /// A player seeked past the end of its own footage has no frame to land on, so callers need this per camera rather than the shared <see cref="Duration"/>.
     /// Falls back to <see cref="Duration"/> for a camera the builder didn't measure.
     /// </summary>
     public TimeSpan DurationOf(string camera) =>

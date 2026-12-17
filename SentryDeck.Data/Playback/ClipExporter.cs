@@ -97,7 +97,7 @@ public sealed class ClipExporter(
     /// A chunk past the first missing or present-but-unreadable camera file truncates the export there, mirroring how playback truncates that camera's playlist; no footage at all for the range is an error.
     /// </summary>
     /// <param name="isSideFileReadable">
-    /// Whether a non-front camera file has a readable duration.
+    /// Whether a non-reference camera file has a readable duration.
     /// Defaults to the same mp4 probe the media-source builder uses; overridable for tests, which work on model-only file paths.
     /// </param>
     internal static IReadOnlyList<(string FilePath, TimeSpan? InPoint, TimeSpan? OutPoint)> ResolveEntries(
@@ -123,9 +123,8 @@ public sealed class ClipExporter(
                 break;
             }
 
-            // A present-but-unreadable side file would make FFmpeg's concat demuxer abort the whole export, so stop here exactly like the media-source builder truncates that camera's playback playlist.
-            // Front files need no probe: the timeline's segments only cover chunks whose front file was already probe-verified when the media source was built.
-            if (request.Camera != CameraNames.Front && !isSideFileReadable(file.FullPath))
+            // The reference camera's segments have already passed the duration probe.
+            if (request.Camera != request.MediaSource.ReferenceCamera && !isSideFileReadable(file.FullPath))
             {
                 Log.Warning(
                     "Export truncated at an unreadable camera file. Camera={Camera}; File={File}",

@@ -9,13 +9,14 @@ public sealed class CamStorageTests
     {
         var storage = CamStorage.Map("Mocks");
 
-        // Two mock folders are deliberately unplayable and must not surface: "No Camera Files" holds only an event.json, and "No Front Angle" has every angle except the front one -- CamChunk.Map keeps only timestamp groups containing a front file, so it yields no chunks at all.
+        // Rear and side footage still matters when the front camera is missing.
         // The "Mocks" root is itself a clip candidate, but it holds no media either.
         storage.Clips.Select(clip => clip.Name).ShouldBe(
             [
                 "02/23/2023 14:16:15",
                 "Custom Folder Name",
                 "Missing Left Camera Angle on Second Chunk",
+                "No Front Angle",
             ],
             ignoreOrder: true);
     }
@@ -58,7 +59,7 @@ public sealed class CamStorageTests
     [Theory]
     [InlineData("Mocks/2023-02-23_14-16-15", 2)]
     [InlineData("Mocks/Missing Left Camera Angle on Second Chunk", 2)]
-    [InlineData("Mocks/No Front Angle", 0)]
+    [InlineData("Mocks/No Front Angle", 2)]
     public void FindsAllChunks(string path, int expectedCount)
     {
         var chunks = CamChunk.Map(path);
@@ -91,7 +92,8 @@ public sealed class CamStorageTests
     {
         // A truncated last chunk tells us nothing about its length, so the estimate keeps the nominal minute rather than guessing short.
         using var files = TestClipFiles.Create(3, chunkDurations: [TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(60), TimeSpan.FromSeconds(10)]);
-        File.WriteAllBytes(files.GetPath(2, CameraNames.Front), TestMp4.GarbageBytes);
+        foreach (var camera in CameraNames.All)
+            File.WriteAllBytes(files.GetPath(2, camera), TestMp4.GarbageBytes);
 
         var clip = CamClip.Map(files.RootPath);
 

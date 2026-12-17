@@ -526,7 +526,7 @@
                     <TextBlock Text="&#xECAF;" Style="{StaticResource AppGlyph}" />
                 </MenuItem.Icon>
             </MenuItem>
-            <!--  ±30s of front-camera footage around the event moment, stream-copied (no re-encode).  -->
+            <!--  ±30s of footage around the event moment.  -->
             <MenuItem Header="Save event clip…"
                       Command="{Binding PlacementTarget.Tag.Trim.SaveEventClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
@@ -1419,6 +1419,13 @@
                 </Grid>
 
                 <StackPanel Grid.Row="1">
+                    <TextBlock Text="{Binding Playback.CameraNotice}"
+                               Padding="16,8"
+                               Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                               Background="{DynamicResource LayerFillColorDefaultBrush}"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding Playback.HasCameraNotice, Converter={local:BoolToVisibilityConverter}}" />
+
                     <!--
                         Export progress: FFmpeg can take a while on a slow drive, and nothing else in the window changes while it runs.
                         Cancel stops FFmpeg and deletes the unfinished file.

@@ -1015,7 +1015,8 @@ public sealed partial class MainWindowViewModelTests
     private (MainWindowViewModel Vm, VideoPlayerController Controller, FakeCameraPlayer Front) CreateRescannableViewModel(Func<string, IReadOnlyList<CamClip>> scan)
     {
         var front = new FakeCameraPlayer();
-        var controller = BuildFourCameraController(front);
+        var players = SixCameras.ToDictionary(camera => camera, camera => (ICameraPlayer)(camera == CameraNames.Front ? front : new FakeCameraPlayer()));
+        var controller = new VideoPlayerController(players, CameraNames.Front, _playlists.CreateBuilder());
         var vm = new MainWindowViewModel(
             () => controller,
             clipLoader: scan,

@@ -37,9 +37,11 @@ public sealed partial class CameraViewsViewModel : ObservableObject
     public string ActiveCameraLabel => SelectedCameraView == GridCameraView ? "Grid" : CameraLabel(SelectedCameraView);
 
     /// <summary>
-    /// The camera an export of what's on screen should use: the enlarged camera, or the front (primary) angle for the grid.
+    /// The camera an export of what's on screen should use: the enlarged camera, or the first playable angle for the grid.
     /// </summary>
-    public string ExportCamera => SelectedCameraView == GridCameraView ? CameraNames.Front : SelectedCameraView;
+    public string ExportCamera => SelectedCameraView == GridCameraView ? FirstCamera : SelectedCameraView;
+
+    private string FirstCamera => CameraViewOptions.First(option => option.IsCamera).ViewId;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsGridViewSelected))]
@@ -52,11 +54,12 @@ public sealed partial class CameraViewsViewModel : ObservableObject
     /// The selectable views for the current clip: the grid plus one tile per camera the clip actually recorded (and, once its media is open, can play), in <see cref="CameraNames.All"/> order.
     /// </summary>
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ExportCamera))]
     private IReadOnlyList<CameraViewOption> _cameraViewOptions = BuildCameraViewOptions(null);
 
     /// <summary>
     /// Rebuilds the camera tiles from what <paramref name="clip"/> actually recorded (four on HW3, six on HW4/AI4).
-    /// If the previously watched camera doesn't exist there, the view falls back to the front.
+    /// If the previously watched camera doesn't exist there, the view falls back to the first available angle.
     /// </summary>
     public void ShowCamerasOf(CamClip clip)
     {
@@ -112,8 +115,7 @@ public sealed partial class CameraViewsViewModel : ObservableObject
     [RelayCommand]
     private void SelectCameraView(string cameraView)
     {
-        // Unknown views and cameras the current clip didn't record fall back to the front (primary) angle, which every playable clip has.
-        SelectedCameraView = IsAvailableView(cameraView) ? cameraView : CameraNames.Front;
+        SelectedCameraView = IsAvailableView(cameraView) ? cameraView : FirstCamera;
     }
 
     /// <summary>
@@ -167,7 +169,7 @@ public sealed partial class CameraViewsViewModel : ObservableObject
         }
         else
         {
-            SelectedCameraView = CameraNames.Front;
+            SelectedCameraView = FirstCamera;
         }
     }
 

@@ -21,6 +21,12 @@ public sealed partial class PlaybackViewModel : ObservableObject
     private CancellationTokenSource _selectionCts;
     private bool _isSeeking;
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasCameraNotice))]
+    private string _cameraNotice;
+
+    public bool HasCameraNotice => !string.IsNullOrEmpty(CameraNotice);
+
     // Where the next selection picks up instead of just before its event (see ResumeAt), or null.
     private PlaybackPlace _resumePlace;
 
@@ -678,7 +684,20 @@ public sealed partial class PlaybackViewModel : ObservableObject
     {
         if (SelectedClip is { } clip && _playerController?.OpenedClip == clip && _playerController.OpenedMediaSource is { } mediaSource)
         {
-            _cameras.ShowPlayableCamerasOf(clip, mediaSource.CameraPlaylistPaths.Keys);
+            var opened = _playerController.OpenCameras.ToHashSet();
+            _cameras.ShowPlayableCamerasOf(clip, opened);
+            var affected = CameraNames.All
+                .Where(camera => camera == CameraNames.Front || clip.Chunks.Any(chunk => chunk.Files.ContainsKey(camera)))
+                .Where(camera => !opened.Contains(camera) || mediaSource.DurationOf(camera) + TimeSpan.FromSeconds(1) < mediaSource.Duration)
+                .Select(CameraViewsViewModel.CameraLabel)
+                .ToList();
+            CameraNotice = affected.Count > 0
+                ? $"Missing or incomplete camera footage: {string.Join(", ", affected)}."
+                : mediaSource.AutoExcludedChunkIndices.Count > 0 ? "Some unreadable segments were skipped." : null;
+        }
+        else
+        {
+            CameraNotice = null;
         }
     }
 

@@ -318,6 +318,19 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public void OpeningAClip_OnlyRearReadable_ShowsRearAndWarnsAboutFront()
+    {
+        using var files = TestClipFiles.Create(1, cameras: [CameraNames.Front, CameraNames.Back]);
+        File.WriteAllBytes(files.GetPath(0, CameraNames.Front), TestMp4.GarbageBytes);
+        var vm = CreateViewModelPlayingClip(files.Clip, out _, out _);
+
+        vm.Playback.CameraNotice.ShouldContain("Front");
+        vm.Cameras.SelectedCameraView.ShouldBe(CameraNames.Back);
+        vm.Cameras.SelectedCameraView = CameraViewsViewModel.GridCameraView;
+        vm.Cameras.ExportCamera.ShouldBe(CameraNames.Back);
+    }
+
+    [Fact]
     public void OpeningAClip_WithACameraMissingFromItsFirstSegment_DropsThatCamerasTile()
     {
         // Playback lines every camera up from the clip's first segment, so a camera that only starts later is never played and its tile would stay black.
@@ -358,7 +371,7 @@ public sealed partial class MainWindowViewModelTests
     public void OpeningAClip_ThatPlaysEveryCameraItRecorded_DoesNotRebuildTheTiles()
     {
         // Each rebuild makes the view regenerate the strip and re-parent every video host, so the open must not redo what the selection already showed.
-        using var clipFiles = TestClipFiles.Create(chunkCount: 1);
+        using var clipFiles = TestClipFiles.Create(chunkCount: 1, cameras: [CameraNames.Front, CameraNames.Back, CameraNames.LeftRepeater, CameraNames.RightRepeater]);
         var front = new FakeCameraPlayer();
         var controller = BuildFourCameraController(front);
         controller.LoadClips([clipFiles.Clip]);
