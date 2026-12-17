@@ -1,8 +1,13 @@
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.Sockets;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Text.Json;
 using Serilog;
 
 namespace SentryDeck;
@@ -15,24 +20,70 @@ public static class PackageManager
     private const string FFmpegReleaseBranch = "9.0";
     private static readonly string FFmpegBinFolderName = $"ffmpeg-{FFmpegReleaseBranch}-bin";
 
+    internal static bool HasExistingInstallation => Directory.Exists(Path.Combine(FFmpegInstallRoot, FFmpegBinFolderName));
+
     private static string FFmpegInstallRoot => AppContext.BaseDirectory;
 
-    private static async Task<long> DownloadFile(string url, string savePath)
+    private static readonly string[] RequiredFiles =
+    [
+        "ffmpeg.exe", "avcodec-63.dll", "avdevice-63.dll", "avfilter-12.dll", "avformat-63.dll",
+        "avutil-61.dll", "swresample-7.dll", "swscale-10.dll",
+    ];
+
+    private sealed record Package(string Url, string Sha256);
+
+    private static Package PinnedPackage(string platform) => new(
+        $"https://github.com/FFmpeg-Builds/FFmpeg-Builds/releases/download/autobuild-2026-10-31-12-59/ffmpeg-n9.0.2-39-g7adfbe40dc-{platform}-gpl-shared-9.0.zip",
+        platform == "win64"
+            ? "1d9823c35c7a7e2f54d1438cf61030d6efabe3278de01c191309d1e828bb74df"
+            : "f6b7927191e11fe20b88785e5549703f58326d2ab1b35291d94e21f7cead7a17");
+
+    // Upstream retires older builds. Only accept a shared build of the same major ABI with a published digest.
+    internal static (string Name, string Digest) SelectCompatibleAsset(JsonElement release, string platform)
     {
-        // This download is the hard first-run gate (no clips play without FFmpeg), so it must not fail just because the connection is slow: the default 100s HttpClient.Timeout caps the WHOLE transfer, and the default ResponseContentRead buffers the entire archive in memory before a byte hits disk.
-        // Stream to the file instead, with a generous overall ceiling that only a dead transfer should ever hit.
-        using var client = new HttpClient
+        foreach (var asset in release.GetProperty("assets").EnumerateArray())
         {
-            Timeout = TimeSpan.FromMinutes(30),
-        };
+            var name = asset.GetProperty("name").GetString();
+            if (name is null || !name.StartsWith("ffmpeg-n9.", StringComparison.Ordinal))
+                continue;
 
-        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead);
+            var version = name["ffmpeg-n".Length..].Split('-')[0];
+            if (Version.TryParse(version, out _) && name == $"ffmpeg-n{version}-latest-{platform}-gpl-shared-{version}.zip"
+                && asset.TryGetProperty("digest", out var digest) && digest.GetString() is { Length: 71 } hash
+                && hash.StartsWith("sha256:", StringComparison.Ordinal))
+            {
+                return (name, hash[7..]);
+            }
+        }
+
+        throw new HttpRequestException("No compatible FFmpeg build is available.", null, HttpStatusCode.NotFound);
+    }
+
+    private static async Task<Package> DownloadPackage(HttpClient client, string platform, string path, CancellationToken token)
+    {
+        var package = PinnedPackage(platform);
+        using var pinned = await client.GetAsync(package.Url, HttpCompletionOption.ResponseHeadersRead, token);
+        if (pinned.StatusCode == HttpStatusCode.NotFound)
+        {
+            const string repo = "FFmpeg-Builds/FFmpeg-Builds";
+            var release = await client.GetFromJsonAsync<JsonElement>($"https://api.github.com/repos/{repo}/releases/latest", token);
+            var (name, digest) = SelectCompatibleAsset(release, platform);
+            package = new Package($"https://github.com/{repo}/releases/download/latest/{name}", digest);
+        }
+
+        using var response = pinned.StatusCode == HttpStatusCode.NotFound
+            ? await client.GetAsync(package.Url, HttpCompletionOption.ResponseHeadersRead, token)
+            : pinned;
         response.EnsureSuccessStatusCode();
+        await using var file = File.Create(path);
+        await response.Content.CopyToAsync(file, token);
+        file.Position = 0;
+        var actual = await SHA256.HashDataAsync(file, token);
+        if (!Convert.ToHexString(actual).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("The FFmpeg download failed its integrity check.");
 
-        using var fileStream = File.Create(savePath);
-        await response.Content.CopyToAsync(fileStream);
-
-        return fileStream.Length;
+        Log.Information("Verified FFmpeg archive. Url={Url}; Bytes={Bytes}", package.Url, file.Length);
+        return package;
     }
 
     internal static int ExtractFFmpegBin(string zipFilePath, string destinationBinPath, string archiveRoot)
@@ -90,51 +141,38 @@ public static class PackageManager
     public static async Task DownloadAndExtractFFmpeg()
     {
         var destinationBinPath = Path.Combine(FFmpegInstallRoot, FFmpegBinFolderName);
-        var url = RuntimeInformation.ProcessArchitecture switch
+        var platform = RuntimeInformation.ProcessArchitecture switch
         {
-            Architecture.X64 => $"https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n{FFmpegReleaseBranch}-latest-win64-gpl-shared-{FFmpegReleaseBranch}.zip",
-            Architecture.Arm64 => $"https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n{FFmpegReleaseBranch}-latest-winarm64-gpl-shared-{FFmpegReleaseBranch}.zip",
+            Architecture.X64 => "win64",
+            Architecture.Arm64 => "winarm64",
             _ => throw new NotSupportedException($"FFmpeg download is not supported for {RuntimeInformation.ProcessArchitecture}."),
         };
+        using var client = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("SentryDeck/1.0");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(30));
         var tempPath = Path.GetTempFileName();
-        var archiveRoot = Path.GetFileNameWithoutExtension(new Uri(url).AbsolutePath);
-        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
+        var staging = Path.Combine(FFmpegInstallRoot, $".ffmpeg-{Guid.NewGuid():N}");
 
         try
         {
-            Log.Information(
-                "Downloading FFmpeg. Url={Url}; TempPath={TempPath}; Architecture={Architecture}",
-                url,
-                tempPath,
-                RuntimeInformation.ProcessArchitecture);
-            var bytesDownloaded = await DownloadFile(url, tempPath);
-            Log.Information(
-                "Downloaded FFmpeg archive. TempPath={TempPath}; Bytes={Bytes}; ElapsedMs={ElapsedMs}",
-                tempPath,
-                bytesDownloaded,
-                stopwatch.ElapsedMilliseconds);
+            var package = await DownloadPackage(client, platform, tempPath, timeout.Token).ConfigureAwait(false);
+            var archiveRoot = Path.GetFileNameWithoutExtension(new Uri(package.Url).AbsolutePath);
+            ExtractFFmpegBin(tempPath, staging, archiveRoot);
+            if (!IsComplete(staging))
+                throw new InvalidDataException("The archive does not contain the required FFmpeg libraries for this PC.");
 
-            Log.Information(
-                "Extracting FFmpeg binaries. TempPath={TempPath}; Destination={Destination}; ArchiveRoot={ArchiveRoot}",
-                tempPath,
-                destinationBinPath,
-                archiveRoot);
-            var extractedFileCount = ExtractFFmpegBin(tempPath, destinationBinPath, archiveRoot);
-
-            Log.Information(
-                "FFmpeg binaries are ready. Destination={Destination}; ExtractedFileCount={ExtractedFileCount}; ElapsedMs={ElapsedMs}",
-                destinationBinPath,
-                extractedFileCount,
-                stopwatch.ElapsedMilliseconds);
+            // Keep unrelated files intact when repairing a manual or interrupted installation.
+            Directory.CreateDirectory(destinationBinPath);
+            foreach (var path in Directory.GetFiles(staging))
+                File.Move(path, Path.Combine(destinationBinPath, Path.GetFileName(path)), overwrite: true);
 
             RemoveSupersededFFmpegDirectories(FFmpegInstallRoot, FFmpegBinFolderName);
         }
         finally
         {
-            if (File.Exists(tempPath))
-            {
-                File.Delete(tempPath);
-            }
+            File.Delete(tempPath);
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
         }
     }
 
@@ -178,6 +216,10 @@ public static class PackageManager
     {
         var cause = exception switch
         {
+            HttpRequestException { StatusCode: HttpStatusCode.NotFound } =>
+                "GitHub no longer has the required FFmpeg package. Check for a Sentry Deck update or install FFmpeg manually.",
+            HttpRequestException { StatusCode: { } status } =>
+                $"GitHub returned HTTP {(int)status} while downloading FFmpeg. Try again later.",
             _ when IsNetworkFailure(exception) =>
                 "Sentry Deck couldn't download FFmpeg. Check that this PC is online and that no proxy or firewall blocks github.com, then try again.",
             UnauthorizedAccessException =>
@@ -225,14 +267,17 @@ public static class PackageManager
             return null;
         }
 
-        if (!IsBuiltFor(exePath, RuntimeInformation.ProcessArchitecture))
+        if (!IsComplete(binPath))
         {
-            Log.Warning("Ignoring FFmpeg built for another architecture. Directory={Directory}; ProcessArchitecture={ProcessArchitecture}", binPath, RuntimeInformation.ProcessArchitecture);
+            Log.Warning("Ignoring incomplete or incompatible FFmpeg installation. Directory={Directory}; ProcessArchitecture={ProcessArchitecture}", binPath, RuntimeInformation.ProcessArchitecture);
             return null;
         }
 
         return binPath;
     }
+
+    internal static bool IsComplete(string directory) =>
+        RequiredFiles.All(name => IsBuiltFor(Path.Combine(directory, name), RuntimeInformation.ProcessArchitecture));
 
     /// <summary>
     /// Whether the executable at <paramref name="path"/> is built for <paramref name="architecture"/>, going by the machine type in its PE header.
@@ -242,14 +287,13 @@ public static class PackageManager
     {
         try
         {
-            using var reader = new BinaryReader(File.OpenRead(path));
-            reader.BaseStream.Position = 0x3C;
-            reader.BaseStream.Position = reader.ReadUInt32() + 4L;
-            var machine = reader.ReadUInt16();
-
-            return (architecture, machine) is (Architecture.X64, 0x8664) or (Architecture.Arm64, 0xAA64);
+            using var stream = File.OpenRead(path);
+            using var reader = new PEReader(stream);
+            var headers = reader.PEHeaders;
+            return headers.PEHeader is not null &&
+                (architecture, headers.CoffHeader.Machine) is (Architecture.X64, Machine.Amd64) or (Architecture.Arm64, Machine.Arm64);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or BadImageFormatException)
         {
             return false;
         }
