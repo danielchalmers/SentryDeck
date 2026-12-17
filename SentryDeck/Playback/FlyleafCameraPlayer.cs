@@ -107,8 +107,18 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
             if (value > 0)
             {
                 _speedGate.ChosenSpeed = value;
+                if (_player.IsPlaying)
+                    SetReadAhead(value);
             }
         }
+    }
+
+    // Seek previews discard their buffers on the next drag update.
+    // While playing, keep roughly two seconds of wall time available, up to Flyleaf's original limit.
+    private void SetReadAhead(double speed = 0)
+    {
+        var seconds = speed == 0 ? 0.5 : Math.Clamp(2 * speed, 2, 30);
+        _player.Config.Demuxer.BufferDuration = TimeSpan.FromSeconds(seconds).Ticks;
     }
 
     public async Task<bool> OpenAsync(string path)
@@ -122,6 +132,7 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
 
         try
         {
+            SetReadAhead();
             var result = await RunCommandAsync(() => _player.Open(
                 path,
                 defaultPlaylistItem: true,
@@ -152,6 +163,7 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
         {
             WakeStrandedDecoder();
             _speedGate.Play(_player.Play);
+            SetReadAhead(Speed);
         }
     });
 
@@ -160,6 +172,7 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
         if (_isOpen)
         {
             _player.Pause();
+            SetReadAhead();
         }
     });
 
@@ -308,6 +321,7 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
             Player =
             {
                 AutoPlay = false,
+                MinBufferDuration = TimeSpan.FromMilliseconds(100).Ticks,
                 SeekAccurate = true,
 
                 // The default only publishes CurTime when the whole second changes, so the seek bar stepped once a second and end-of-clip checks worked from a position up to a second stale.
