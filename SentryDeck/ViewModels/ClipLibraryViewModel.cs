@@ -487,7 +487,6 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             errors.Count,
             totalStopwatch.ElapsedMilliseconds);
 
-        // Each root comes back sorted on its own, so the merged list is sorted again across roots.
         // The full path settles clips that share a timestamp and name (copies of one clip in two folders), so they keep the same order on every scan.
         var newestFirst = clips
             .OrderByDescending(clip => clip.Timestamp)

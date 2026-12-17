@@ -60,7 +60,7 @@ public partial class MainWindowViewModel : ObservableObject
             Error,
             Cameras);
         Library = new ClipLibraryViewModel(
-            clipLoader ?? (root => CamStorage.Map(root).Clips),
+            clipLoader ?? new ClipIndex().Scan,
             Playback,
             Error,
             _dispatcher);

@@ -67,14 +67,15 @@ public partial record class CamClip
     /// <summary>
     /// Maps a clip folder, or returns null when the folder has no playable chunks.
     /// </summary>
-    public static CamClip Map(string directory) => Map(directory, CamChunk.Map(directory));
+    public static CamClip Map(string directory) =>
+        Map(directory, CamChunk.Map(directory), hasEvent: File.Exists(Path.Combine(directory, "event.json")));
 
-    private static CamClip Map(string directory, IReadOnlyList<CamChunk> chunks)
+    internal static CamClip Map(string directory, IReadOnlyList<CamChunk> chunks, TimeSpan? duration = null, bool hasEvent = true)
     {
         if (chunks.Count == 0)
             return null;
 
-        var eventData = CamEvent.FromFile(Path.Combine(directory, "event.json"));
+        var eventData = hasEvent ? CamEvent.ReadFile(Path.Combine(directory, "event.json")) : null;
         var title = Path.GetFileName(directory);
         DateTime timestamp = default;
 
@@ -99,7 +100,7 @@ public partial record class CamClip
 
         return new(directory, title, timestamp, chunks, eventData)
         {
-            EstimatedDuration = EstimateDuration(chunks),
+            EstimatedDuration = duration ?? EstimateDuration(chunks, out _),
         };
     }
 
@@ -109,8 +110,9 @@ public partial record class CamClip
     /// Reading only those chunks' headers keeps the scan to a few reads per clip, since the other chunks are nearly always full minutes.
     /// The spacing alone can't stand in for a chunk's length: the car's clock can jump, so a full chunk can be followed by the next one a few seconds later.
     /// </summary>
-    private static TimeSpan EstimateDuration(IReadOnlyList<CamChunk> chunks)
+    internal static TimeSpan EstimateDuration(IReadOnlyList<CamChunk> chunks, out bool reliable)
     {
+        reliable = true;
         var nominalChunk = TimeSpan.FromSeconds(ClipTimeline.EstimatedChunkSeconds);
         var total = TimeSpan.Zero;
 
@@ -118,7 +120,7 @@ public partial record class CamClip
         {
             var ranFullMinute = i + 1 < chunks.Count
                 && (chunks[i + 1].Timestamp - chunks[i].Timestamp - nominalChunk).Duration() <= RegularChunkSpacingTolerance;
-            total += ranFullMinute ? nominalChunk : RecordedLengthOrNominal(chunks[i], nominalChunk);
+            total += ranFullMinute ? nominalChunk : RecordedLengthOrNominal(chunks[i], nominalChunk, ref reliable);
         }
 
         return total;
@@ -129,14 +131,20 @@ public partial record class CamClip
     /// </summary>
     private static readonly TimeSpan RegularChunkSpacingTolerance = TimeSpan.FromSeconds(2);
 
-    private static TimeSpan RecordedLengthOrNominal(CamChunk chunk, TimeSpan nominalChunk)
+    private static TimeSpan RecordedLengthOrNominal(CamChunk chunk, TimeSpan nominalChunk, ref bool reliable)
     {
         foreach (var camera in CameraNames.All)
         {
-            if (chunk.Files.TryGetValue(camera, out var file) && Mp4DurationReader.TryReadChunkDuration(file.FullPath) is { } recorded)
+            if (!chunk.Files.TryGetValue(camera, out var file))
+                continue;
+            if (Mp4DurationReader.TryReadChunkDuration(file.FullPath) is { } recorded)
                 return recorded < nominalChunk ? recorded : nominalChunk;
+
+            // A locked file may be readable again on the next scan.
+            reliable = false;
         }
 
+        reliable = false;
         return nominalChunk;
     }
 
@@ -162,7 +170,9 @@ public partial record class CamClip
     /// <summary>
     /// Finds clip folders inside the specified root directory.
     /// </summary>
-    public static IEnumerable<CamClip> FindClips(string rootDirectory)
+    public static IEnumerable<CamClip> FindClips(string rootDirectory) => FindClips(rootDirectory, null);
+
+    internal static IEnumerable<CamClip> FindClips(string rootDirectory, ClipIndex index)
     {
         var pending = new Stack<string>();
         pending.Push(rootDirectory);
@@ -170,26 +180,32 @@ public partial record class CamClip
         while (pending.TryPop(out var directory))
         {
             var subfolders = new List<string>();
-            var files = new List<CamFile>();
+            var files = new List<Recording>();
+            var hasEvent = false;
             CamClip clip;
             try
             {
                 // Keep the directory handle closed across yields and reuse the same listing for both files and folders.
-                foreach (var entry in new FileSystemEnumerable<(string Path, bool Folder)>(
-                    directory, static (ref FileSystemEntry item) => (item.ToSpecifiedFullPath(), item.IsDirectory), SubfolderListingOptions)
+                foreach (var entry in new FileSystemEnumerable<Recording>(directory, static (ref FileSystemEntry item) =>
+                    new Recording(item.ToSpecifiedFullPath(), item.IsDirectory, item.Length, item.LastWriteTimeUtc.Ticks, item.CreationTimeUtc.Ticks), SubfolderListingOptions)
                 {
                     ShouldIncludePredicate = static (ref FileSystemEntry item) => item.IsDirectory
                         ? !IsHousekeepingFolder(item.FileName)
-                        : item.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase),
+                        : item.FileName.EndsWith(".mp4", StringComparison.OrdinalIgnoreCase)
+                            || item.FileName.Equals("event.json", StringComparison.OrdinalIgnoreCase),
                 })
                 {
                     if (entry.Folder)
                         subfolders.Add(entry.Path);
-                    else if (CamFile.TryMap(entry.Path) is { } file)
-                        files.Add(file);
+                    else if (entry.Path.EndsWith(".json", StringComparison.OrdinalIgnoreCase))
+                        hasEvent = true;
+                    else
+                        files.Add(entry);
                 }
 
-                clip = Map(directory, CamChunk.Map(files));
+                clip = index is null
+                    ? Map(directory, ParseChunks(files), hasEvent: hasEvent)
+                    : index.Map(directory, files, hasEvent);
             }
             catch (DirectoryNotFoundException) when (directory != rootDirectory)
             {
@@ -222,6 +238,11 @@ public partial record class CamClip
         IgnoreInaccessible = true,
         AttributesToSkip = 0,
     };
+
+    internal readonly record struct Recording(string Path, bool Folder, long Length, long Modified, long Created);
+
+    internal static IReadOnlyList<CamChunk> ParseChunks(List<Recording> files) =>
+        CamChunk.Map(files.Select(entry => CamFile.TryMap(entry.Path)).OfType<CamFile>());
 
     public override string ToString() => $"{Name}";
 
