@@ -166,12 +166,14 @@ public sealed class ClipExporterTests
     }
 
     [Fact]
-    public void BuildArguments_StreamCopiesTheConcatScript()
+    public void BuildArguments_DiscardsKeyframePrerollBeforeEncoding()
     {
         var arguments = ClipExporter.BuildArguments(@"C:\tmp\job.ffconcat", @"C:\out\clip.mp4");
 
         arguments.ShouldContain("-f concat");
-        arguments.ShouldContain("-c copy");
+        arguments.ShouldContain("-segment_time_metadata 1");
+        arguments.ShouldContain("select=concatdec_select");
+        arguments.ShouldContain("-c:v libx264");
         arguments.ShouldContain("\"C:\\tmp\\job.ffconcat\"");
         arguments.ShouldContain("\"C:\\out\\clip.mp4\"");
     }

@@ -1620,7 +1620,7 @@
                                     VerticalAlignment="Center"
                                     AutomationProperties.Name="Export trimmed clip"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="Save the marked section as an MP4 — lossless and instant (Ctrl+E)">
+                                    ToolTip="Save the marked section as an MP4 (Ctrl+E)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE792;"
                                                Style="{StaticResource AppGlyphInButton}" />

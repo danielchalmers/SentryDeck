@@ -96,7 +96,7 @@ public sealed partial class TrimViewModel : ObservableObject
                     return $"{SelectionDurationText} of the {camera} camera saved. Switch cameras to save it from another angle.";
                 }
 
-                // Naming the camera matters most in the grid: stream copy can't composite it, so the export quietly saves the front camera alone.
+                // Grid exports use one angle, so name it before the user saves.
                 return $"{SelectionDurationText} of the {camera} camera selected, ready to export.";
             }
 

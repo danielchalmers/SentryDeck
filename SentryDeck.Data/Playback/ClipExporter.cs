@@ -26,8 +26,7 @@ public interface IClipExporter
 }
 
 /// <summary>
-/// Exports a media-time range of one camera's footage as a single mp4 via FFmpeg's concat demuxer with per-file inpoint/outpoint directives and stream copy: no re-encode, so exports are fast and lossless.
-/// Stream copy cuts at keyframes, so the actual bounds can land up to a GOP (~1s in Tesla footage) before the requested ones.
+/// Decodes the selected frames so a cut between keyframes cannot expose earlier footage.
 /// </summary>
 /// <param name="runFfmpeg">
 /// Runs FFmpeg with an executable path and an argument string.
@@ -180,8 +179,8 @@ public sealed class ClipExporter(
 
     internal static string BuildArguments(string scriptPath, string outputPath)
     {
-        // -c copy: stream copy, no re-encode. +faststart: moov up front so the export streams well when shared. -safe 0: the script references absolute paths.
-        return $"-hide_banner -loglevel error -y -f concat -safe 0 -i \"{scriptPath}\" -c copy -movflags +faststart \"{outputPath}\"";
+        // Discard frames decoded from the preceding keyframe but outside the selected range.
+        return $"-hide_banner -loglevel error -xerror -n -copyts -f concat -safe 0 -segment_time_metadata 1 -i \"{scriptPath}\" -map 0:v:0 -vf select=concatdec_select,setpts=PTS-STARTPTS -fps_mode passthrough -c:v libx264 -preset veryfast -crf 18 -movflags +faststart \"{outputPath}\"";
     }
 
     /// <summary>Runs FFmpeg to completion, or kills it and waits for it to exit when canceled.</summary>
