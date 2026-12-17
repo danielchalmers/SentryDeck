@@ -212,6 +212,9 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
 
     public Task PauseAsync() => RunOperationAsync(_session, "Playback error", async _ =>
     {
+        if (_session is not null)
+            _session.CheckAlignmentAt = null;
+
         // A scrub already holds the players paused, and its release seek lines them up.
         var wasPlaying = IsPlaying && !_isScrubbing;
         _resumeAfterScrub = false;
@@ -796,6 +799,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         if (!IsSessionOpen || Duration <= TimeSpan.Zero)
             return;
 
+        _session.CheckAlignmentAt = null;
         var target = Clamp(position, TimeSpan.Zero, SeekableEnd);
         var playersRunning = IsPlaying && !_isScrubbing;
 
@@ -994,16 +998,22 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         }
     }
 
-    partial void OnPlaybackSpeedChanged(double value)
+    partial void OnPlaybackSpeedChanged(double oldValue, double newValue)
     {
-        if (value <= 0)
+        if (newValue <= 0)
         {
-            Log.Warning("Ignoring invalid playback speed. PlaybackSpeed={PlaybackSpeed}", value);
+            Log.Warning("Ignoring invalid playback speed. PlaybackSpeed={PlaybackSpeed}", newValue);
             PlaybackSpeed = 1.0;
             return;
         }
 
         ApplyPlaybackSpeed();
+
+        // Let the fast frames drain before comparing the players' clocks at normal speed.
+        if (_session is { IsOpen: true } session)
+            session.CheckAlignmentAt = oldValue > 1 && newValue == 1 && IsPlaying && !_isScrubbing
+                ? _primaryPlayer.Position + TimeSpan.FromMilliseconds(350)
+                : null;
     }
 
     private void OnCurrentClipChanged(object sender, CamClip clip)
@@ -1261,6 +1271,20 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
             return;
 
         Position = Clamp(e.Position, TimeSpan.Zero, Duration);
+        if (_session.CheckAlignmentAt is not { } checkAt || Position < checkAt)
+            return;
+
+        _session.CheckAlignmentAt = null;
+        _ = RunOperationAsync(_session, "Playback error", async _ =>
+        {
+            if (!IsSessionOpen || !IsPlaying || _isScrubbing || PlaybackSpeed != 1 || _primaryPlayer.IsEnded)
+                return;
+
+            // A full seek costs several hundred milliseconds, so ignore ordinary clock jitter.
+            var anchor = _primaryPlayer.Position;
+            if (SecondaryPlayers().Any(player => !IsAlignedWith(player, anchor, TimeSpan.FromMilliseconds(200))))
+                await RepositionAsync(anchor, accurate: true);
+        });
     }
 
     private string CameraNameOf(object sender) =>
@@ -1311,6 +1335,8 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         public bool IsOpen { get; set; }
 
         public HashSet<int> ExcludedChunks { get; } = [];
+
+        public TimeSpan? CheckAlignmentAt { get; set; }
 
         public int RecoveryAttempts { get; set; }
 
