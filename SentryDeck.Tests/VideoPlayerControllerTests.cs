@@ -1030,6 +1030,29 @@ public sealed partial class VideoPlayerControllerTests
         rig.All.ShouldAllBe(player => player.Speed == 2.0);
     }
 
+    [Theory]
+    [InlineData(29, true)]
+    [InlineData(29.95, false)]
+    public async Task PlaybackSpeed_ReturnToNormal_OnlyReseeksDriftedPlayback(double backSeconds, bool shouldSeek)
+    {
+        using var rig = new Rig();
+        await rig.OpenAsync();
+        rig.Controller.PlaybackSpeed = 16;
+        rig.Front.RaisePositionChanged(TimeSpan.FromSeconds(29.5));
+        rig.Controller.PlaybackSpeed = 1;
+        rig.Back.RaisePositionChanged(TimeSpan.FromSeconds(backSeconds));
+        rig.Left.RaisePositionChanged(TimeSpan.FromSeconds(30));
+        rig.Right.RaisePositionChanged(TimeSpan.FromSeconds(30));
+        rig.Front.RaisePositionChanged(TimeSpan.FromSeconds(30));
+        await rig.Controller.WhenIdleAsync();
+
+        foreach (var player in rig.Players.Values)
+        {
+            player.Calls.Contains("seek:30").ShouldBe(shouldSeek);
+            player.IsPlaying.ShouldBeTrue();
+        }
+    }
+
     [Fact]
     public void PlaybackSpeed_WhenNotPositive_FallsBackToNormalSpeed()
     {
