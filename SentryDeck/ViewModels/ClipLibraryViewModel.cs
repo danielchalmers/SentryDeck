@@ -18,6 +18,10 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 {
     // Kept in the order the list shows (newest first), so the list and the player's playlist come from one ordering and can't disagree about what Next and Previous mean.
     private readonly List<CamClip> _allClips = [];
+    private readonly Dictionary<CamClip, string[]> _searchFields = new(ReferenceEqualityComparer.Instance);
+    private IReadOnlyList<CamClip> _filteredClips;
+    private string _query;
+    private string[] _terms = [];
     private readonly Func<string, IReadOnlyList<CamClip>> _clipLoader;
     private readonly PlaybackViewModel _playback;
     private readonly ErrorOverlayViewModel _error;
@@ -68,14 +72,14 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         // Coalesces the expensive clip-list regroup/rebind so fast typing in search stays smooth; the getters stay live, so only the (debounced) change notification is deferred.
         _filterDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
-            Interval = TimeSpan.FromMilliseconds(150),
+            Interval = TimeSpan.FromMilliseconds(65),
         };
         _filterDebounceTimer.Tick += OnFilterDebounceTick;
     }
 
-    public IReadOnlyList<CamClip> FilteredClips => _allClips
-        .Where(MatchesFilter)
-        .ToList();
+    public IReadOnlyList<CamClip> FilteredClips => _filteredClips ??= string.IsNullOrEmpty(_query)
+        ? _allClips.ToArray()
+        : _allClips.Where(MatchesFilter).ToList();
 
     /// <summary>Number of clips currently shown (drives the sidebar count).</summary>
     public int ClipCount => FilteredClips.Count;
@@ -172,12 +176,16 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             : $"Permanently delete this clip?\n\nIt can't go to the Recycle Bin because {whyPermanent}, so it can't be recovered once deleted.\n\n{clip.Name}\n{clip.FullPath}";
 
     /// <summary>Rescans the current source of dashcam roots (auto-discovered drives, or the folders the user picked).</summary>
-    public Task ReloadAsync(TimeSpan minimumLoadingDuration = default) => LoadClipsAsync(RootSource(), minimumLoadingDuration);
+    public Task ReloadAsync() => LoadClipsAsync(RootSource());
 
-    public async Task LoadClipsAsync(IEnumerable<string> roots, TimeSpan minimumLoadingDuration = default)
+    public Task LoadClipsAsync(IEnumerable<string> roots) => LoadClipsAsync(roots, null);
+
+    internal async Task LoadClipsAsync(IEnumerable<string> roots, Action initializePlayer)
     {
         _error.Clear();
         _allClips.Clear();
+        _filteredClips = null;
+        _searchFields.Clear();
         SelectedClip = null;
         IsLoadingClips = true;
 
@@ -185,12 +193,13 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         OnPropertyChanged(nameof(FilteredClips));
         OnPropertyChanged(nameof(ClipCount));
 
-        var stopwatch = Stopwatch.StartNew();
-
         try
         {
             // Scan the disk off the UI thread; the continuation resumes on it via the WPF SynchronizationContext, so all view-model state below is mutated on the UI thread.
-            var result = await Task.Run(() => ScanRoots(roots));
+            // Player creation needs the UI thread, but the independent disk scan can already be running.
+            var scan = Task.Run(() => ScanRoots(roots));
+            initializePlayer?.Invoke();
+            var result = await scan;
             _scannedRoots = result.Roots;
 
             // A notice over an empty library stays until a scan finds clips: dismissing it would only uncover "Select a clip to begin" beside an empty list.
@@ -214,6 +223,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             else
             {
                 _allClips.AddRange(result.Clips);
+                _filteredClips = null;
                 foreach (var error in result.Errors)
                 {
                     _error.Show(error.Title, error.Details, canDismiss: _allClips.Count > 0);
@@ -231,13 +241,6 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
             // A search typed before the player existed (while FFmpeg was still missing) never reached it, so every new playlist gets the search too.
             _playback.SetNavigationFilter(MatchesFilter);
-
-            // Hold the loading state briefly so a fast rescan still reads as a deliberate refresh (clear -> loading -> refill) instead of an imperceptible flicker.
-            var remaining = minimumLoadingDuration - stopwatch.Elapsed;
-            if (remaining > TimeSpan.Zero)
-            {
-                await Task.Delay(remaining);
-            }
         }
         finally
         {
@@ -268,7 +271,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     // Each word of the search can match a different part of the clip, so "hutto honk" finds the honks in Hutto and a stray space doesn't empty the list.
     private bool MatchesFilter(CamClip clip)
     {
-        var query = FilterText?.Trim();
+        var query = _query;
         if (string.IsNullOrEmpty(query))
         {
             return true;
@@ -280,9 +283,27 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             return true;
         }
 
-        var searchable = SearchableText(clip);
-        return SearchTerms(query)
-            .All(term => searchable.Any(text => text?.Contains(term, StringComparison.CurrentCultureIgnoreCase) ?? false));
+        if (!_searchFields.TryGetValue(clip, out var fields))
+            _searchFields[clip] = fields = SearchableText(clip);
+
+        foreach (var term in _terms)
+        {
+            if (!ContainsTerm(fields, term))
+                return false;
+        }
+
+        return true;
+    }
+
+    private static bool ContainsTerm(string[] fields, string term)
+    {
+        foreach (var field in fields)
+        {
+            if (field?.Contains(term, StringComparison.CurrentCultureIgnoreCase) == true)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -346,6 +367,9 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     // Restart the debounce on each keystroke; the list is rebound once typing settles.
     partial void OnFilterTextChanged(string value)
     {
+        _query = value?.Trim();
+        _terms = string.IsNullOrEmpty(_query) ? [] : SearchTerms(_query).ToArray();
+        _filteredClips = null;
         _filterDebounceTimer.Stop();
         _filterDebounceTimer.Start();
     }
@@ -591,7 +615,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         var place = _playback.CurrentPlace;
 
         await _playback.StopPlayerAsync();
-        await ReloadAsync(TimeSpan.FromMilliseconds(400));
+        await ReloadAsync();
 
         // Opening a clip clears the notice over the video, which would hide why another folder's clips are missing.
         if (openClipPath is null || _error.IsVisible)
@@ -801,6 +825,8 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
         // Drop it from the sidebar list and keep the player's Next/Previous playlist in sync.
         _allClips.Remove(clip);
+        _filteredClips = null;
+        _searchFields.Remove(clip);
         _playback.RemoveFromPlaylist(clip);
 
         if (ReferenceEquals(_playback.NowPlayingClip, clip))

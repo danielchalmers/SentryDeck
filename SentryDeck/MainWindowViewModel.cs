@@ -276,8 +276,7 @@ public partial class MainWindowViewModel : ObservableObject
             return;
         }
 
-        InitializePlayer();
-        await Library.ReloadAsync();
+        await Library.LoadClipsAsync(Library.RootSource(), InitializePlayer);
     }
 
     private void SetDownloadingFFmpeg(bool value)
