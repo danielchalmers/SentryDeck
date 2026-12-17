@@ -10,6 +10,15 @@ public sealed class ConverterTests
     private static readonly DateTime Moment = new(2023, 12, 16, 15, 53, 0);
 
     [Theory]
+    [InlineData(824, Visibility.Collapsed)]
+    [InlineData(920, Visibility.Visible)]
+    [InlineData(1200, Visibility.Visible)]
+    public void TransportLabelVisibilityConverter_BarWidth_ReservesRoomForSeeking(double width, Visibility expected)
+    {
+        new TransportLabelVisibilityConverter().Convert(width, typeof(Visibility), null, null).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData(true, Visibility.Visible)]
     [InlineData(false, Visibility.Collapsed)]
     public void BoolToVisibilityConverter_MapsBooleanToVisibility(bool input, Visibility expected)

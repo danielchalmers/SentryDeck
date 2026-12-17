@@ -46,6 +46,18 @@ public sealed class BoolToTextConverter : MarkupExtension, IValueConverter
         => throw new NotSupportedException();
 }
 
+/// <summary>Leave room for the seek bar when the transport controls are crowded.</summary>
+public sealed class TransportLabelVisibilityConverter : MarkupExtension, IValueConverter
+{
+    public override object ProvideValue(IServiceProvider serviceProvider) => this;
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is double width && width >= 920 ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>
 /// The widest a grid column may get: what is left of the grid's ActualWidth once its other columns have <see cref="Reserved"/>, and never more than <see cref="Maximum"/>.
 /// </summary>

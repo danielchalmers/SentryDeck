@@ -1645,7 +1645,7 @@
                     <!--  Player Controls: transport · event/trim · scrubber · time · speed, one row  -->
                     <Border Padding="16,10"
                             Background="{DynamicResource LayerFillColorDefaultBrush}">
-                        <Grid>
+                        <Grid x:Name="TransportBar">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -1726,11 +1726,7 @@
                             </Button>
                         </StackPanel>
 
-                        <!--
-                            Event + Trim cluster. Unlike the transport icons (universal player
-                            symbols), these two are app-specific actions, so they carry text
-                            labels; a divider separates them from the transport cluster.
-                        -->
+                        <!--  Event and Trim keep their icons when space is tight.  -->
                         <StackPanel Grid.Column="1"
                                     VerticalAlignment="Center"
                                     Orientation="Horizontal">
@@ -1750,9 +1746,11 @@
                                     ToolTip="Jump to the moment the event fired (E)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE7C1;"
-                                               Style="{StaticResource AppGlyphInButton}" />
+                                               Style="{StaticResource AppGlyph}" />
                                     <TextBlock Text="Event"
-                                               VerticalAlignment="Center" />
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding ActualWidth, ElementName=TransportBar, Converter={local:TransportLabelVisibilityConverter}}" />
                                 </StackPanel>
                             </Button>
 
@@ -1769,9 +1767,11 @@
                                                        ToolTip="Cut a section of this clip to share (I / O to mark)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8C6;"
-                                               Style="{StaticResource AppGlyphInButton}" />
+                                               Style="{StaticResource AppGlyph}" />
                                     <TextBlock Text="Trim"
-                                               VerticalAlignment="Center" />
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding ActualWidth, ElementName=TransportBar, Converter={local:TransportLabelVisibilityConverter}}" />
                                 </StackPanel>
                             </local:CommandToggleButton>
                         </StackPanel>
