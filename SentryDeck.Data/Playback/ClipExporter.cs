@@ -59,6 +59,9 @@ public sealed class ClipExporter(
         var ffmpegPath = Path.Combine(ffmpegDirectory, "ffmpeg.exe");
 
         var entries = ResolveEntries(request);
+        // Allow small end-of-file differences between synchronized cameras.
+        if (request.End > request.MediaSource.DurationOf(request.Camera) + TimeSpan.FromMilliseconds(100))
+            throw new InvalidOperationException("This camera ends before the selection. Choose a shorter range.");
 
         Directory.CreateDirectory(ExportScriptDirectory);
 
@@ -94,7 +97,7 @@ public sealed class ClipExporter(
 
     /// <summary>
     /// Resolves the trim segments to this camera's files.
-    /// A chunk past the first missing or present-but-unreadable camera file truncates the export there, mirroring how playback truncates that camera's playlist; no footage at all for the range is an error.
+    /// Reject incomplete selections before writing an export that would silently omit footage.
     /// </summary>
     /// <param name="isSideFileReadable">
     /// Whether a non-reference camera file has a readable duration.
@@ -127,7 +130,7 @@ public sealed class ClipExporter(
             if (request.Camera != request.MediaSource.ReferenceCamera && !isSideFileReadable(file.FullPath))
             {
                 Log.Warning(
-                    "Export truncated at an unreadable camera file. Camera={Camera}; File={File}",
+                    "Export blocked by an unreadable camera file. Camera={Camera}; File={File}",
                     request.Camera,
                     file.FullPath);
                 break;
@@ -143,11 +146,7 @@ public sealed class ClipExporter(
 
         if (entries.Count < segments.Count)
         {
-            Log.Warning(
-                "Export truncated at a missing camera file. Camera={Camera}; IncludedChunks={Included}; RequestedChunks={Requested}",
-                request.Camera,
-                entries.Count,
-                segments.Count);
+            throw new InvalidOperationException($"The {CameraNames.DisplayName(request.Camera)} camera is missing part of the selection. Choose a shorter range.");
         }
 
         return entries;

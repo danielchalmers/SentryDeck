@@ -76,31 +76,24 @@ public sealed class ClipExporterTests
     }
 
     [Fact]
-    public void ResolveEntries_TruncatesAtTheFirstMissingCameraFile()
+    public void ResolveEntries_MissingMiddleCameraFile_RejectsPartialExport()
     {
-        // The back camera is missing its middle chunk: an export spanning all three keeps only the first, mirroring how playback truncates that camera's playlist.
         var fixture = CreateClip(omitCamera: CameraNames.Back, omitFromChunkIndex: 1);
 
-        var entries = ClipExporter.ResolveEntries(
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(
             Request(fixture, CameraNames.Back, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(150)),
-            isSideFileReadable: _ => true);
-
-        var entry = entries.ShouldHaveSingleItem();
-        entry.FilePath.ShouldEndWith("12-00-00-back.mp4");
+            isSideFileReadable: _ => true)).Message.ShouldContain("shorter range");
     }
 
     [Fact]
-    public void ResolveEntries_TruncatesAtTheFirstUnreadableSideCameraFile()
+    public void ResolveEntries_UnreadableMiddleCameraFile_RejectsPartialExport()
     {
         // The back camera's middle chunk is present but corrupt (no readable duration): playback truncates that camera's playlist there, so the export must stop there too instead of feeding the unreadable file to FFmpeg's concat demuxer.
         var fixture = CreateClip();
 
-        var entries = ClipExporter.ResolveEntries(
+        Should.Throw<InvalidOperationException>(() => ClipExporter.ResolveEntries(
             Request(fixture, CameraNames.Back, TimeSpan.FromSeconds(30), TimeSpan.FromSeconds(150)),
-            isSideFileReadable: path => !path.EndsWith("12-01-00-back.mp4"));
-
-        var entry = entries.ShouldHaveSingleItem();
-        entry.FilePath.ShouldEndWith("12-00-00-back.mp4");
+            isSideFileReadable: path => !path.EndsWith("12-01-00-back.mp4"))).Message.ShouldContain("shorter range");
     }
 
     [Fact]
