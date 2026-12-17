@@ -503,7 +503,7 @@
 
         <!--  Day-grouped clip view; grouping lives in XAML via the shared VmProxy above.  -->
         <CollectionViewSource x:Key="GroupedClips"
-                              Source="{Binding Data.Library.FilteredClips, Source={StaticResource VmProxy}}">
+                              Source="{Binding Data.Library.DisplayedClips, Source={StaticResource VmProxy}}">
             <CollectionViewSource.GroupDescriptions>
                 <PropertyGroupDescription Converter="{local:DateOnlyConverter}"
                                           PropertyName="Timestamp" />

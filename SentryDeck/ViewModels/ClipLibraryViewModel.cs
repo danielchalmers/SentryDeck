@@ -1,3 +1,6 @@
+using System.Collections.ObjectModel;
+using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
@@ -20,6 +23,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     private readonly List<CamClip> _allClips = [];
     private readonly Dictionary<CamClip, string[]> _searchFields = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<CamClip> _filteredClips;
+    private readonly ClipRows _rows = [];
     private string _query;
     private (string Text, int Month, int Day)[] _terms = [];
     private readonly Func<string, IReadOnlyList<CamClip>> _clipLoader;
@@ -69,7 +73,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         _rememberedFolders = new(() => Settings.LoadPickedFolders());
         RootSource = RememberedOrDiscoveredRoots;
 
-        // Coalesces the expensive clip-list regroup/rebind so fast typing in search stays smooth; the getters stay live, so only the (debounced) change notification is deferred.
+        // Search results are readable immediately, but regrouping the sidebar waits until typing settles.
         _filterDebounceTimer = new DispatcherTimer(DispatcherPriority.Background, dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(65),
@@ -81,11 +85,14 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         ? _allClips.ToArray()
         : _allClips.Where(MatchesFilter).ToList();
 
-    /// <summary>Number of clips currently shown (drives the sidebar count).</summary>
+    // The grouped view stays bound to one collection while the search snapshot can change with every keystroke.
+    public IReadOnlyList<CamClip> DisplayedClips => _rows;
+
+    /// <summary>Number of clips currently shown.</summary>
     public int ClipCount => FilteredClips.Count;
 
     /// <summary>
-    /// Raised once the list has been rebound to a changed search, including a cleared one, or to a newly loaded library, so the view can show the new results from the selected clip's row or from the top.
+    /// Signals a new library or a different set of matches so the view can reveal the selected clip or the first result.
     /// Deleting a clip doesn't raise it, so tidying old clips doesn't pull the list away from them.
     /// </summary>
     public event EventHandler ResultsReplaced;
@@ -187,8 +194,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         if (!refresh)
         {
             ClearLibrary();
-            OnPropertyChanged(nameof(FilteredClips));
-            OnPropertyChanged(nameof(ClipCount));
+            ReplaceRows();
         }
 
         try
@@ -269,12 +275,18 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         finally
         {
             IsLoadingClips = false;
-            OnPropertyChanged(nameof(FilteredClips));
-            OnPropertyChanged(nameof(ClipCount));
+            ReplaceRows();
 
             // A quick scan refills the list before it lays out the emptied one, so the list kept the scroll offset it had in the previous folder's clips and opened a newly picked folder partway down.
             ResultsReplaced?.Invoke(this, EventArgs.Empty);
         }
+    }
+
+    private void ReplaceRows()
+    {
+        _rows.ReplaceWith(FilteredClips);
+        OnPropertyChanged(nameof(FilteredClips));
+        OnPropertyChanged(nameof(ClipCount));
     }
 
     public void Shutdown() => _filterDebounceTimer.Stop();
@@ -406,7 +418,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
     private bool IsShownInList(CamClip clip) => clip is not null && MatchesFilter(clip);
 
-    // Restart the debounce on each keystroke; the list is rebound once typing settles.
+    // Restart the debounce on each keystroke; the rows update once typing settles.
     partial void OnFilterTextChanged(string value)
     {
         _query = value?.Trim();
@@ -423,13 +435,18 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     }
 
     /// <summary>
-    /// Rebinds the list to the current search.
+    /// Applies the current search to the sidebar.
     /// The debounce timer calls it once typing settles; tests call it directly because the timer never ticks without a message loop.
     /// </summary>
     internal void ApplyFilter()
     {
-        OnPropertyChanged(nameof(FilteredClips));
-        OnPropertyChanged(nameof(ClipCount));
+        // Refining "Hon" to "Honk" often leaves every row in place, including the one the user scrolled to.
+        if (_rows.SequenceEqual(FilteredClips, ReferenceEqualityComparer.Instance))
+        {
+            return;
+        }
+
+        ReplaceRows();
 
         // A search that hid the selected clip left its row unhighlighted, and nothing else tells the list to highlight it again once a later search shows it.
         OnPropertyChanged(nameof(ListSelection));
@@ -863,6 +880,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             SelectedClip = null;
         }
 
+        _rows.Remove(clip);
         OnPropertyChanged(nameof(FilteredClips));
         OnPropertyChanged(nameof(ClipCount));
 
@@ -886,4 +904,21 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     }
 
     private static bool CanShowOnMap(CamClip clip) => clip?.Event is not null && ClipDisplay.HasLocation(clip.Event);
+
+    private sealed class ClipRows : ObservableCollection<CamClip>
+    {
+        public void ReplaceWith(IReadOnlyList<CamClip> clips)
+        {
+            // Publish a complete set of results at once so WPF never lays out an empty list between searches.
+            Items.Clear();
+            foreach (var clip in clips)
+            {
+                Items.Add(clip);
+            }
+
+            OnPropertyChanged(new PropertyChangedEventArgs(nameof(Count)));
+            OnPropertyChanged(new PropertyChangedEventArgs("Item[]"));
+            OnCollectionChanged(new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+        }
+    }
 }
