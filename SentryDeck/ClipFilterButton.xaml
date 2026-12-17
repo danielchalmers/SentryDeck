@@ -52,9 +52,9 @@
                AllowsTransparency="True"
                Closed="OnClosed"
                Opened="OnOpened"
-               Placement="Bottom"
-               StaysOpen="False"
-               VerticalOffset="6">
+               HorizontalOffset="24"
+               Placement="Right"
+               StaysOpen="False">
             <Border Width="352"
                     Padding="18,14,18,16"
                     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
@@ -101,14 +101,19 @@
                                                 SelectedDate="{Binding Filters.Through}" />
                                 </StackPanel>
                             </UniformGrid>
-                            <TextBlock Text="TeslaCam folder" Style="{StaticResource FilterHeading}" />
-                            <ItemsControl ItemsSource="{Binding Filters.Folders}" Style="{StaticResource Choices}" />
-                            <StackPanel Visibility="{Binding Filters.ShowLocations, Converter={local:BoolToVisibilityConverter}}">
-                                <TextBlock Text="Location" Style="{StaticResource FilterHeading}" />
-                                <ItemsControl Focusable="False"
-                                              ItemTemplate="{StaticResource Option}"
-                                              ItemsSource="{Binding Filters.Locations}" />
-                            </StackPanel>
+                            <TextBlock Text="Folders" Style="{StaticResource FilterHeading}" />
+                            <ItemsControl Focusable="False" ItemsSource="{Binding Filters.Folders}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <CheckBox Margin="0,1"
+                                                  AutomationProperties.Name="{Binding Value}"
+                                                  IsChecked="{Binding IsSelected}"
+                                                  ToolTip="{Binding Value}">
+                                            <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
+                                        </CheckBox>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </StackPanel>
                     </ScrollViewer>
                     <DockPanel Margin="0,16,0,0">

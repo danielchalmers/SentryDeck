@@ -19,10 +19,11 @@ public sealed class ClipFiltersViewModelTests
         var manual = Clip(Drive + @"\SavedClips", Day);
         var copied = Clip(Backup, Day, "user_interaction_honk");
 
+        filters.SetFolders([honk, sentry, manual, copied]);
         filters.Events.Single(item => item.Label == "Honk").IsSelected = true;
         filters.Events.Single(item => item.Label == "Sentry").IsSelected = true;
-        filters.Folders.Single(item => item.Label == "SavedClips").IsSelected = true;
-        filters.Folders.Single(item => item.Label == "SentryClips").IsSelected = true;
+        filters.Folders.Single(item => item.Label == @"TeslaCam\SavedClips").IsSelected = true;
+        filters.Folders.Single(item => item.Label == @"TeslaCam\SentryClips").IsSelected = true;
 
         filters.Matches(honk).ShouldBeTrue();
         filters.Matches(sentry).ShouldBeTrue();
@@ -56,25 +57,77 @@ public sealed class ClipFiltersViewModelTests
     }
 
     [Fact]
-    public async Task Locations_SimilarPathsAndRescans_KeepOnlyVisibleSelections()
+    public async Task Folders_SimilarPathsAndRescans_KeepOnlyVisibleSelections()
     {
         var vm = new MainWindowViewModel(() => null!, clipLoader: root => [Clip(root, Day)]);
         var library = vm.Library;
         var filters = library.Filters;
         await library.LoadClipsAsync([Drive, Backup, Drive + @"\SavedClips"]);
-        filters.ShowLocations.ShouldBeTrue();
-        filters.Locations.Count.ShouldBe(2);
-        filters.Locations.Single(option => option.Label == Drive).IsSelected = true;
+        filters.Folders.Count.ShouldBe(2);
+        filters.Folders.Single(option => option.Value == Drive).IsSelected = true;
         library.DisplayedClips.Single().FullPath.ShouldStartWith(Drive + @"\");
 
         await library.LoadClipsAsync([Backup, Drive]);
         library.DisplayedClips.Single().FullPath.ShouldStartWith(Drive + @"\");
 
         await library.LoadClipsAsync([Backup]);
-        filters.ShowLocations.ShouldBeFalse();
+        filters.Folders.Single().Value.ShouldBe(Backup);
         filters.IsActive.ShouldBeFalse();
         library.HasSearch.ShouldBeFalse();
         library.DisplayedClips.Single().FullPath.ShouldStartWith(Backup + @"\");
+    }
+
+    [Fact]
+    public async Task Folders_OneLibraryWithTwoBackups_CanMixDifferentSourceFolders()
+    {
+        var first = Clip(Drive + @"\Car\SavedClips", Day);
+        var second = Clip(Drive + @"\Archive\SavedClips", Day);
+        var third = Clip(Drive + @"\Archive\SentryClips", Day);
+        var fourth = Clip(Drive + @"\Archive\SavedClips", Day.AddDays(1));
+        var library = new MainWindowViewModel(() => null!, clipLoader: _ => [first, second, third, fourth]).Library;
+        await library.LoadClipsAsync([Drive]);
+
+        var folders = library.Filters.Folders;
+        folders.Select(option => option.Label).ShouldBe([@"Archive\SavedClips", @"Archive\SentryClips", @"Car\SavedClips"]);
+        folders[1].IsSelected = true;
+        folders[2].IsSelected = true;
+
+        library.DisplayedClips.ShouldBe([third, first]);
+        library.Filters.Folders.ShouldBeSameAs(folders);
+    }
+
+    [Fact]
+    public void Folders_LooseFootageAndNamedBackups_KeepTheContainingDirectory()
+    {
+        var filters = new ClipFiltersViewModel();
+        var recent = new CamClip(Drive + @"\RecentClips", "Recent", Day, [], null);
+        var copy = Clip(Drive + @"\Vacation", Day);
+        var loose = new CamClip(Drive + @"\Other", "Loose", Day, [], null);
+
+        filters.SetFolders([recent, copy, loose]);
+
+        filters.Folders.Select(option => option.Label).ShouldBe(["Other", "RecentClips", "Vacation"]);
+    }
+
+    [Fact]
+    public async Task Delete_LastClipInSelectedFolder_RemovesTheFilterAndShowsRemainingClips()
+    {
+        var selected = Clip(Drive + @"\SavedClips", Day);
+        var other = Clip(Drive + @"\SentryClips", Day);
+        var library = new MainWindowViewModel(() => null!, clipLoader: _ => [selected, other]).Library;
+        await library.LoadClipsAsync([Drive]);
+        library.WhyCannotRecycle = _ => null;
+        library.ConfirmDeleteClip = (_, _) => true;
+        library.FindFileInUse = _ => null;
+        library.RecycleClipFolder = _ => { };
+        library.Filters.Folders.Single(option => option.Label == "SavedClips").IsSelected = true;
+        library.DisplayedClips.ShouldBe([selected]);
+
+        await library.DeleteClipCommand.ExecuteAsync(selected);
+
+        library.Filters.Folders.Single().Label.ShouldBe("SentryClips");
+        library.HasSearch.ShouldBeFalse();
+        library.DisplayedClips.ShouldBe([other]);
     }
 
     [Fact]

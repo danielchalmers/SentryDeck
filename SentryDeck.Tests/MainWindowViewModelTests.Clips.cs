@@ -1019,7 +1019,7 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
-    public async Task PreviousCommand_WithLocationFilter_SkipsOtherDrives()
+    public async Task PreviousCommand_WithFolderFilter_SkipsOtherDrives()
     {
         var hidden = new CamClip(@"E:\TeslaCam\SavedClips\copy", "copy", _springfield.Timestamp, [], null);
         var (vm, controller) = CreateViewModelWithRoots(new()
@@ -1028,7 +1028,7 @@ public sealed partial class MainWindowViewModelTests
             [@"E:\TeslaCam"] = [hidden],
         });
         await vm.Library.LoadClipsAsync([@"D:\TeslaCam", @"E:\TeslaCam"]);
-        vm.Library.Filters.Locations.Single(option => option.Label == @"D:\TeslaCam").IsSelected = true;
+        vm.Library.Filters.Folders.Single(option => option.Label == @"D:\TeslaCam\SavedClips").IsSelected = true;
         vm.Library.ListSelection = _newerAustin;
 
         RunPinnedToTestThread(() => vm.Playback.PreviousCommand.ExecuteAsync(null));

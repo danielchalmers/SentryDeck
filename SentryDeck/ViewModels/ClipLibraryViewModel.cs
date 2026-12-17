@@ -218,7 +218,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             initializePlayer?.Invoke();
             var result = await scan;
             _scannedRoots = result.Roots;
-            Filters.SetLocations(result.Roots.Select(NormalizeRoot));
+            Filters.SetFolders(result.Clips);
             OnPropertyChanged(nameof(HasSearch));
 
             // Use the current selection after the scan, since the viewer may have moved on while the disk was busy.
@@ -897,6 +897,19 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         if (ReferenceEquals(SelectedClip, clip))
         {
             SelectedClip = null;
+        }
+
+        // Removing the last clip in a selected folder can make other folders visible again.
+        if (!_allClips.Any(other => string.Equals(other.SourceDirectory, clip.SourceDirectory, StringComparison.OrdinalIgnoreCase)))
+        {
+            var wasRestricted = Filters.HasFolderSelection;
+            Filters.SetFolders(_allClips);
+            OnPropertyChanged(nameof(HasSearch));
+            if (wasRestricted && !Filters.HasFolderSelection && _allClips.Count > 0)
+            {
+                ApplyFilter();
+                return;
+            }
         }
 
         _rows.Remove(clip);

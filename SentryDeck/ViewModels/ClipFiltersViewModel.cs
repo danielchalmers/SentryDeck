@@ -1,3 +1,4 @@
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -19,26 +20,17 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
             Event(ClipDisplay.ReasonSaved),
             Event(ClipDisplay.ReasonRecent),
         ];
-        Folders =
-        [
-            Folder(CamSourceFolder.SavedClips),
-            Folder(CamSourceFolder.SentryClips),
-            Folder(CamSourceFolder.RecentClips),
-            Folder(CamSourceFolder.Other),
-        ];
 
-        ClipFilterOption Event(string key) => new(ClipDisplay.LabelFor(key), clip => ClipDisplay.ReasonKey(clip) == key, NotifyChanged);
-        ClipFilterOption Folder(CamSourceFolder folder) => new(folder.ToString(), clip => clip.SourceFolder == folder, NotifyChanged);
+        ClipFilterOption Event(string key) => new(ClipDisplay.LabelFor(key), key, NotifyChanged);
     }
 
     public IReadOnlyList<ClipFilterOption> Events { get; }
-    public IReadOnlyList<ClipFilterOption> Folders { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowLocations))]
-    private IReadOnlyList<ClipFilterOption> _locations = [];
+    private IReadOnlyList<ClipFilterOption> _folders = [];
 
-    public bool ShowLocations => Locations.Count > 1;
+    private readonly HashSet<string> _selectedFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _selectedEvents = [];
 
     [ObservableProperty]
     private DateTime? _from;
@@ -46,7 +38,9 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
     [ObservableProperty]
     private DateTime? _through;
 
-    public bool IsActive => From.HasValue || Through.HasValue || Events.Concat(Folders).Concat(Locations).Any(option => option.IsSelected);
+    internal bool HasFolderSelection => _selectedFolders.Count > 0;
+
+    public bool IsActive => From.HasValue || Through.HasValue || _selectedEvents.Count > 0 || HasFolderSelection;
 
     partial void OnFromChanged(DateTime? value)
     {
@@ -64,17 +58,24 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
             NotifyChanged();
     }
 
-    internal void SetLocations(IEnumerable<string> roots)
+    internal void SetFolders(IEnumerable<CamClip> clips)
     {
-        var paths = roots.ToArray();
-        if (paths.SequenceEqual(Locations.Select(option => option.Label), StringComparer.OrdinalIgnoreCase))
+        var paths = clips.Select(clip => clip.SourceDirectory)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (paths.SequenceEqual(Folders.Select(option => option.Value), StringComparer.OrdinalIgnoreCase))
             return;
 
-        // A single remaining drive must never be excluded by a selection the user can no longer see.
-        var selected = Locations.Where(option => option.IsSelected).Select(option => option.Label).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        Locations = paths.Select(path => new ClipFilterOption(path,
-            clip => string.Equals(clip.FullPath, path, StringComparison.OrdinalIgnoreCase) || ClipLibraryViewModel.IsInside(clip.FullPath, path),
-            NotifyChanged, paths.Length > 1 && selected.Contains(path))).ToArray();
+        // Only omit the shared prefix. Identically named folders on different drives need their drive letters.
+        var parent = paths.Length == 0 ? null : Path.GetDirectoryName(paths[0]);
+        while (parent is not null && !paths.All(path => ClipLibraryViewModel.IsInside(path, parent)))
+            parent = Path.GetDirectoryName(parent);
+
+        _selectedFolders.IntersectWith(paths);
+        Folders = paths.Select(path => new ClipFilterOption(
+            parent is null ? path : Path.GetRelativePath(parent, path),
+            path, NotifyChanged, _selectedFolders.Contains(path))).ToArray();
         OnPropertyChanged(nameof(IsActive));
     }
 
@@ -84,33 +85,21 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
         if (day < From || day > Through)
             return false;
 
-        return MatchesAny(Events, clip)
-            && MatchesAny(Folders, clip)
-            && MatchesAny(Locations, clip);
-    }
-
-    // An untouched group leaves every clip eligible.
-    private static bool MatchesAny(IReadOnlyList<ClipFilterOption> options, CamClip clip)
-    {
-        var restricted = false;
-        foreach (var option in options)
-        {
-            if (!option.IsSelected)
-                continue;
-
-            if (option.Matches(clip))
-                return true;
-
-            restricted = true;
-        }
-
-        return !restricted;
+        return (_selectedEvents.Count == 0 || _selectedEvents.Contains(ClipDisplay.ReasonKey(clip)))
+            && (_selectedFolders.Count == 0 || _selectedFolders.Contains(clip.SourceDirectory));
     }
 
     private void NotifyChanged()
     {
         if (_clearing)
             return;
+
+        _selectedEvents.Clear();
+        _selectedFolders.Clear();
+        foreach (var option in Events.Where(option => option.IsSelected))
+            _selectedEvents.Add(option.Value);
+        foreach (var option in Folders.Where(option => option.IsSelected))
+            _selectedFolders.Add(option.Value);
 
         OnPropertyChanged(nameof(IsActive));
         Changed?.Invoke();
@@ -123,7 +112,7 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
         try
         {
             From = Through = null;
-            foreach (var option in Events.Concat(Folders).Concat(Locations))
+            foreach (var option in Events.Concat(Folders))
                 option.IsSelected = false;
         }
         finally
@@ -135,14 +124,14 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
     }
 }
 
-public sealed partial class ClipFilterOption(string label, Func<CamClip, bool> matches, Action changed, bool selected = false) : ObservableObject
+public sealed partial class ClipFilterOption(string label, string value, Action changed, bool selected = false) : ObservableObject
 {
     public string Label { get; } = label;
 
     [ObservableProperty]
     private bool _isSelected = selected;
 
-    internal bool Matches(CamClip clip) => matches(clip);
+    public string Value { get; } = value;
 
     partial void OnIsSelectedChanged(bool value) => changed();
 }
