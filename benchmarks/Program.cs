@@ -26,16 +26,13 @@ try
         throw new InvalidOperationException();
 
     Measure("Scan 10,800 files", () => CamStorage.Map(root.FullName));
-    Measure("First indexed scan + save", () =>
+    Measure("First scan in a new window", () =>
     {
-        var cold = new ClipIndex(Path.Combine(root.FullName, $"{Guid.NewGuid():N}.json"));
-        if (cold.Scan(root.FullName).Count != clips.Count)
+        if (new ClipIndex().Scan(root.FullName).Count != clips.Count)
             throw new InvalidOperationException();
     });
-    var cache = Path.Combine(root.FullName, "durations.json");
-    var index = new ClipIndex(cache);
+    var index = new ClipIndex();
     var loaded = index.Scan(root.FullName);
-    Measure("Reopen with saved durations", () => new ClipIndex(cache).Scan(root.FullName));
     Measure("Refresh unchanged library", () => loaded = index.Scan(root.FullName));
     if (loaded.Count != clips.Count || loaded.Any(clip => clip.EstimatedDuration != clips[0].EstimatedDuration))
         throw new InvalidOperationException();

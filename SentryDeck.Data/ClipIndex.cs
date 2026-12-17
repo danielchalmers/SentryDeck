@@ -1,40 +1,22 @@
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
-using System.Text.Json;
-using Serilog;
 
 namespace SentryDeck;
 
 /// <summary>
-/// Reuses unchanged camera groups during refresh and keeps only hashed identities and estimated durations between runs.
+/// Reuses unchanged camera groups and duration estimates for the lifetime of the window.
 /// Each scan still walks the drive, reads event details afresh and creates new clip and thumbnail identities.
 /// </summary>
-public sealed class ClipIndex(string path)
+public sealed class ClipIndex
 {
     private const int Capacity = 8192;
-    private readonly Dictionary<string, WeakReference<IReadOnlyList<CamChunk>>> _groups = [];
-    private Dictionary<string, long> _durations;
-    private Queue<string> _insertionOrder;
-    private bool _dirty;
+    private readonly Dictionary<string, Entry> _entries = [];
+    private readonly Queue<string> _insertionOrder = [];
 
-    public IReadOnlyList<CamClip> Scan(string root)
-    {
-        if (_durations is null)
-        {
-            _durations = Read();
-            _insertionOrder = new(_durations.Keys);
-        }
-        if (_groups.Count >= Capacity)
-        {
-            foreach (var key in _groups.Where(pair => !pair.Value.TryGetTarget(out _)).Select(pair => pair.Key).ToArray())
-                _groups.Remove(key);
-        }
+    private sealed record Entry(WeakReference<IReadOnlyList<CamChunk>> Chunks, TimeSpan Duration);
 
-        var clips = CamClip.FindClips(Path.GetFullPath(root), this).ToList();
-        if (_dirty)
-            Save();
-        return clips;
-    }
+    public IReadOnlyList<CamClip> Scan(string root) =>
+        CamClip.FindClips(Path.GetFullPath(root), this).ToList();
 
     internal CamClip Map(string directory, List<CamClip.Recording> files, bool hasEvent)
     {
@@ -42,7 +24,8 @@ public sealed class ClipIndex(string path)
             return null;
 
         var key = Fingerprint(files);
-        if (!_groups.TryGetValue(key, out var previous) || !previous.TryGetTarget(out var chunks))
+        _entries.TryGetValue(key, out var cached);
+        if (cached is null || !cached.Chunks.TryGetTarget(out var chunks))
             chunks = CamClip.ParseChunks(files);
 
         if (chunks.Count == 0)
@@ -52,26 +35,20 @@ public sealed class ClipIndex(string path)
         if (chunks.Sum(chunk => chunk.Files.Count) != files.Count)
             return CamClip.Map(directory, chunks, hasEvent: hasEvent);
 
-        if (!_durations.TryGetValue(key, out var ticks) || ticks <= 0 || ticks > TimeSpan.FromMinutes(chunks.Count).Ticks)
-        {
-            ticks = CamClip.EstimateDuration(chunks, out var reliable).Ticks;
-            if (reliable)
-            {
-                if (!_durations.ContainsKey(key))
-                {
-                    if (_durations.Count >= Capacity)
-                        _durations.Remove(_insertionOrder.Dequeue());
-                    _insertionOrder.Enqueue(key);
-                }
+        var reliable = true;
+        var duration = cached?.Duration ?? CamClip.EstimateDuration(chunks, out reliable);
+        var clip = CamClip.Map(directory, chunks, duration, hasEvent);
+        if (!reliable)
+            return clip;
 
-                _durations[key] = ticks;
-                _dirty = true;
-            }
+        if (cached is null)
+        {
+            if (_entries.Count >= Capacity)
+                _entries.Remove(_insertionOrder.Dequeue());
+            _insertionOrder.Enqueue(key);
         }
 
-        var clip = CamClip.Map(directory, chunks, TimeSpan.FromTicks(ticks), hasEvent);
-        if (_groups.Count < Capacity || previous is not null)
-            _groups[key] = new(clip.Chunks);
+        _entries[key] = new(new(clip.Chunks), duration);
         return clip;
     }
 
@@ -90,47 +67,5 @@ public sealed class ClipIndex(string path)
         }
 
         return Convert.ToHexString(hash.GetHashAndReset());
-    }
-
-    private Dictionary<string, long> Read()
-    {
-        try
-        {
-            if (File.Exists(path))
-            {
-                using var stream = File.OpenRead(path);
-                if (stream.Length <= Capacity * 100 && JsonSerializer.Deserialize<Dictionary<string, long>>(stream) is { Count: <= Capacity } entries)
-                    return entries;
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
-        {
-            Log.Debug(ex, "Ignoring unreadable duration cache");
-        }
-
-        return [];
-    }
-
-    private void Save()
-    {
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        try
-        {
-            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path)));
-            try
-            {
-                File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(_durations));
-                File.Move(temporary, path, overwrite: true);
-                _dirty = false;
-            }
-            finally
-            {
-                File.Delete(temporary);
-            }
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-        {
-            Log.Debug(ex, "Could not save duration cache");
-        }
     }
 }
