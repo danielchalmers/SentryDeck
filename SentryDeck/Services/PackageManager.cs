@@ -195,7 +195,27 @@ public static class PackageManager
 
             try
             {
-                Directory.Delete(directory, recursive: true);
+                // Only clean up older release folders that contain nothing but FFmpeg binaries.
+                var parts = Path.GetFileName(directory).Split('-');
+                if (parts.Length != 3 || !Version.TryParse(parts[1], out var version)
+                    || version >= Version.Parse(FFmpegReleaseBranch)
+                    || File.GetAttributes(directory).HasFlag(FileAttributes.ReparsePoint))
+                {
+                    continue;
+                }
+
+                var files = Directory.GetFiles(directory);
+                if (files.Any(file => !System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(file),
+                    @"^(ff(mpeg|play|probe)\.exe|(av(codec|device|filter|format|util)|sw(resample|scale)|postproc)-\d+\.dll)$"))
+                    || Directory.EnumerateDirectories(directory).Any())
+                {
+                    continue;
+                }
+
+                foreach (var file in files)
+                    File.Delete(file);
+
+                Directory.Delete(directory);
                 removedCount++;
                 Log.Information("Removed superseded FFmpeg binaries. Directory={Directory}", directory);
             }

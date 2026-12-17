@@ -140,6 +140,18 @@ public sealed class PackageManagerTests : IDisposable
     }
 
     [Fact]
+    public void RemoveSupersededFFmpegDirectories_OlderFolderWithRecording_PreservesTheWholeFolder()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "ffmpeg-8.1-bin")).FullName;
+        File.WriteAllText(Path.Combine(folder, "recording.mp4"), "footage");
+        File.WriteAllText(Path.Combine(folder, "avcodec-62.dll"), "library");
+
+        PackageManager.RemoveSupersededFFmpegDirectories(_root, "ffmpeg-9.0-bin").ShouldBe(0);
+
+        Directory.GetFiles(folder).Length.ShouldBe(2);
+    }
+
+    [Fact]
     public void RemoveSupersededFFmpegDirectories_LeavesEverythingElseAlone()
     {
         // The install root is the app's own folder, so the match has to stay narrow enough that nothing but an FFmpeg install can ever be caught by it.
