@@ -110,9 +110,9 @@ public sealed class ClipDurationConverter : MarkupExtension, IValueConverter
 
         var duration = clip.EstimatedDuration;
         if (duration <= TimeSpan.Zero)
-            return "";
+            return string.Empty;
 
-        // A clip of a few seconds has footage, so it must not round down to the dash that means there is none.
+        // A clip of a few seconds has footage, so it must not round down to zero minutes.
         var minutes = (int)Math.Round(duration.TotalMinutes);
         if (minutes == 0)
             return "<1 min";
