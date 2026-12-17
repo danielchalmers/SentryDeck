@@ -60,7 +60,8 @@ public partial class MainWindowViewModel : ObservableObject
             Error,
             Cameras);
         Library = new ClipLibraryViewModel(
-            clipLoader ?? (root => CamStorage.Map(root).Clips),
+            clipLoader ?? new ClipIndex(System.IO.Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SentryDeck", "durations-v1.json")).Scan,
             Playback,
             Error,
             _dispatcher);

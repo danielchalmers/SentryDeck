@@ -170,9 +170,11 @@ public record class CamEvent
     /// </summary>
     public static CamEvent FromFile(string path)
     {
-        if (!File.Exists(path))
-            return null;
+        return File.Exists(path) ? ReadFile(path) : null;
+    }
 
+    internal static CamEvent ReadFile(string path)
+    {
         string json;
         try
         {
