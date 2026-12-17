@@ -604,7 +604,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         var start = Clamp(startPosition, TimeSpan.Zero, SeekableEnd);
         if (start > TimeSpan.Zero)
         {
-            await ForEachOpenPlayerAsync(player => player.SeekAsync(SeekTargetFor(player, start)));
+            await ForEachOpenPlayerAsync(player => player.SeekOnOpenAsync(SeekTargetFor(player, start)));
             token.ThrowIfCancellationRequested();
         }
 

@@ -223,6 +223,60 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
         }
     }
 
+    public async Task SeekOnOpenAsync(TimeSpan position)
+    {
+        ThrowIfDisposed();
+        await _commandGate.WaitAsync();
+        try
+        {
+            if (!_isOpen || !_player.CanPlay)
+                return;
+
+            _speedGate.BeforePausedDecode();
+            if (!await Task.Run(() => TryPositionOnOpen(position)))
+                await SeekCoreAsync(position, accurate: true);
+        }
+        finally
+        {
+            _commandGate.Release();
+        }
+    }
+
+    private bool TryPositionOnOpen(TimeSpan position)
+    {
+        // Only a freshly opened player has no active play or seek worker competing for the decoder.
+        // Seek backward to a nearby keyframe and let Flyleaf discard frames before the target without rendering them.
+        var decoder = _player.decoder;
+        var ms = (long)position.TotalMilliseconds;
+        if (ms <= 1000 || _player.IsPlaying)
+            return false;
+
+        try
+        {
+            decoder.PauseDecoders();
+            if (decoder.Seek(ms - 100, forward: false, seekInQueue: false) < 0)
+                return false;
+
+            decoder.GetVideoFrame(ms * TimeSpan.TicksPerMillisecond);
+            if (_player.Renderer.Frames.IsEmpty)
+                return false;
+
+            _player.ShowFrameNext();
+            _player.VideoDemuxer.Start();
+            decoder.PauseOnQueueFull();
+            return (Position - position).Duration() <= TimeSpan.FromMilliseconds(50);
+        }
+        catch (Exception ex)
+        {
+            Log.Debug(ex, "Falling back to a full seek on open");
+            return false;
+        }
+        finally
+        {
+            decoder.OpenedPlugin?.OnBufferingCompleted();
+        }
+    }
+
     public async Task SeekAsync(TimeSpan position, bool accurate = true)
     {
         ThrowIfDisposed();
