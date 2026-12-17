@@ -125,7 +125,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         _primaryCamera = primaryCamera;
         _primaryPlayer = primaryPlayer;
         _players = players;
-        _mediaSourceBuilder = mediaSourceBuilder ?? new FfconcatMediaSourceBuilder();
+        _mediaSourceBuilder = mediaSourceBuilder ?? new FfconcatMediaSourceBuilder { OpenSingleFilesDirectly = true };
 
         Playlist = new ClipPlaylist();
         Playlist.CurrentClipChanged += OnCurrentClipChanged;

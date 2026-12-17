@@ -43,6 +43,18 @@ try
             builder.Build(clip);
     });
 
+    var singles = clips.Take(10).Select(clip =>
+        new CamClip(clip.FullPath, clip.Name, clip.Timestamp, clip.Chunks.Take(1), clip.Event)).ToList();
+    foreach (var direct in new[] { false, true })
+    {
+        var singleBuilder = new FfconcatMediaSourceBuilder { OpenSingleFilesDirectly = direct };
+        Measure($"Prepare 10 single-chunk clips, direct={direct}", () =>
+        {
+            foreach (var clip in singles)
+                singleBuilder.Build(clip);
+        });
+    }
+
     var rows = Enumerable.Range(0, 5000).Select(i =>
         new CamClip(Path.Combine(root.FullName, i.ToString()), $"Clip {i}", clips[i % clips.Count].Timestamp, [], clips[0].Event)).ToList();
     var library = new MainWindowViewModel(() => null, _ => rows).Library;

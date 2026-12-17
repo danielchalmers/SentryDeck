@@ -24,6 +24,12 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
     /// </summary>
     internal string PlaylistDirectory { get; init; } = DefaultPlaylistDirectory;
 
+    /// <summary>
+    /// Flyleaf can seek a standalone MP4 even when FFmpeg's concat demuxer rejects seeks in the same recording.
+    /// Playlist-only callers keep the original output format.
+    /// </summary>
+    public bool OpenSingleFilesDirectly { get; init; }
+
     public ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices = null) =>
         Build(clip, excludedChunkIndices, CancellationToken.None);
 
@@ -32,7 +38,6 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
         ArgumentNullException.ThrowIfNull(clip);
 
         token.ThrowIfCancellationRequested();
-        Directory.CreateDirectory(PlaylistDirectory);
 
         // A fallback reference camera can send the same files through both passes.
         // Keep failures local to this build so recovery always retries them.
@@ -93,7 +98,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
 
         // Distinct clips can share a display name; only the folder path is unique per clip, so it is hashed into the filename to keep two clips (built concurrently or not) from clobbering each other's playlists.
         // Must stay deterministic per clip: rebuilds overwrite in place.
-        var clipToken = $"{SanitizeForFileName(clip.Name)}-{HashForFileName(clip.FullPath)}";
+        string clipToken = null;
 
         // Build a playlist for every camera actually present in the clip -- not a fixed known set -- so HW4 B-pillar cameras (and any future camera) are surfaced instead of silently dropped.
         var camerasPresent = includedIndices
@@ -137,9 +142,22 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
                 continue;
             }
 
-            var playlistPath = Path.Combine(PlaylistDirectory, $"{clipToken}-{camera}.ffconcat");
-            WritePlaylist(playlistPath, entries);
-            playlistPaths[camera] = playlistPath;
+            if (OpenSingleFilesDirectly && entries.Count == 1)
+            {
+                playlistPaths[camera] = entries[0].FilePath;
+            }
+            else
+            {
+                if (clipToken is null)
+                {
+                    Directory.CreateDirectory(PlaylistDirectory);
+                    clipToken = $"{SanitizeForFileName(clip.Name)}-{HashForFileName(clip.FullPath)}";
+                }
+
+                var playlistPath = Path.Combine(PlaylistDirectory, $"{clipToken}-{camera}.ffconcat");
+                WritePlaylist(playlistPath, entries);
+                playlistPaths[camera] = playlistPath;
+            }
 
             // Every entry but the last starts on the shared timeline, so only the last file's own length decides where this camera's footage runs out.
             var lastFileDuration = probes[entries[^1].FilePath].Value;
