@@ -1019,6 +1019,25 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task PreviousCommand_WithLocationFilter_SkipsOtherDrives()
+    {
+        var hidden = new CamClip(@"E:\TeslaCam\SavedClips\copy", "copy", _springfield.Timestamp, [], null);
+        var (vm, controller) = CreateViewModelWithRoots(new()
+        {
+            [@"D:\TeslaCam"] = [_olderAustin, _newerAustin],
+            [@"E:\TeslaCam"] = [hidden],
+        });
+        await vm.Library.LoadClipsAsync([@"D:\TeslaCam", @"E:\TeslaCam"]);
+        vm.Library.Filters.Locations.Single(option => option.Label == @"D:\TeslaCam").IsSelected = true;
+        vm.Library.ListSelection = _newerAustin;
+
+        RunPinnedToTestThread(() => vm.Playback.PreviousCommand.ExecuteAsync(null));
+
+        controller.CurrentClip.ShouldBe(_olderAustin);
+        vm.Playback.CanGoPrevious.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task PreviousCommand_WithASearch_OpensTheNextOlderClipTheListShows()
     {
         var (vm, controller) = await CitiesLoadedAsync();
