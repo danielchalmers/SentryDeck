@@ -181,10 +181,17 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
         var builder = new StringBuilder();
         builder.AppendLine("ffconcat version 1.0");
 
-        foreach (var (filePath, duration) in entries)
+        for (var i = 0; i < entries.Count; i++)
         {
+            var (filePath, duration) = entries[i];
+            var seconds = duration.TotalSeconds.ToString("F6", CultureInfo.InvariantCulture);
             builder.Append("file '").Append(EscapeConcatPath(filePath)).AppendLine("'");
-            builder.Append("duration ").AppendLine(duration.TotalSeconds.ToString("F6", CultureInfo.InvariantCulture));
+            builder.Append("duration ").AppendLine(seconds);
+
+            // Duration positions the next file but does not stop a longer camera track from playing across that boundary.
+            // The final file has no successor and keeps its own end.
+            if (i < entries.Count - 1)
+                builder.Append("outpoint ").AppendLine(seconds);
         }
 
         File.WriteAllText(path, builder.ToString());

@@ -65,6 +65,7 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
             "ffconcat version 1.0" + Environment.NewLine +
             $"file '{frontFile0}'" + Environment.NewLine +
             $"duration {(60.0).ToString("F6", CultureInfo.InvariantCulture)}" + Environment.NewLine +
+            "outpoint 60.000000" + Environment.NewLine +
             $"file '{frontFile1}'" + Environment.NewLine +
             $"duration {(60.0).ToString("F6", CultureInfo.InvariantCulture)}" + Environment.NewLine;
 
