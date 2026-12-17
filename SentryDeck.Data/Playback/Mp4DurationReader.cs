@@ -34,12 +34,12 @@ public static class Mp4DurationReader
         try
         {
             using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            var moovBox = FindBox(stream, "moov", stream.Length);
+            var moovBox = FindBox(stream, "moov"u8, stream.Length);
             if (moovBox is null)
                 return null;
 
             var (moovStart, moovEnd) = moovBox.Value;
-            var mvhdBox = FindBox(stream, "mvhd", moovEnd, moovStart);
+            var mvhdBox = FindBox(stream, "mvhd"u8, moovEnd, moovStart);
             if (mvhdBox is null)
                 return null;
 
@@ -56,7 +56,7 @@ public static class Mp4DurationReader
     /// <summary>
     /// Scans sibling boxes starting at <paramref name="start"/> until <paramref name="end"/> for one matching <paramref name="type"/>, returning its (contentStart, contentEnd) range.
     /// </summary>
-    private static (long ContentStart, long ContentEnd)? FindBox(FileStream stream, string type, long end, long start = 0)
+    private static (long ContentStart, long ContentEnd)? FindBox(FileStream stream, ReadOnlySpan<byte> type, long end, long start = 0)
     {
         Span<byte> header = stackalloc byte[BoxHeaderSize];
         Span<byte> largeSize = stackalloc byte[LargeSizeFieldSize];
@@ -69,7 +69,7 @@ public static class Mp4DurationReader
                 return null;
 
             var size = (long)BinaryPrimitives.ReadUInt32BigEndian(header);
-            var boxType = System.Text.Encoding.ASCII.GetString(header[4..8]);
+            var boxType = header[4..8];
             var headerSize = BoxHeaderSize;
 
             if (size == 1)
@@ -91,7 +91,7 @@ public static class Mp4DurationReader
             var contentStart = position + headerSize;
             var contentEnd = position + size;
 
-            if (boxType == type)
+            if (boxType.SequenceEqual(type))
                 return (contentStart, contentEnd);
 
             position += size;

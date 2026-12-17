@@ -237,7 +237,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         await RunOperationAsync(null, "Playback error", async _ =>
         {
             Log.Debug("Stopping playback. ClipName={ClipName}; Position={Position}", CurrentClip?.Name, Position);
-            await CloseAllPlayersAsync();
+            await ClosePlayersAsync();
             ResetPlaybackState();
             IsLoading = false;
         });
@@ -485,28 +485,39 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
     {
         var clip = session.Clip;
 
-        // Stop what was playing before anything slow happens, so switching clips halts the old footage immediately.
-        await CloseAllPlayersAsync();
-        ResetPlaybackState();
-
         if (clip.Chunks.Count == 0)
         {
+            await ClosePlayersAsync();
+            ResetPlaybackState();
             Log.Warning("Clip has no playable chunks. ClipName={ClipName}; ClipPath={ClipPath}", clip.Name, clip.FullPath);
             ErrorMessage = "No playable footage found.";
             return;
         }
 
-        var mediaSource = await Task.Run(() => _mediaSourceBuilder.Build(clip), token);
-        token.ThrowIfCancellationRequested();
+        ResetPlaybackState();
+        try
+        {
+            // Build on disk while the previous cameras pause, but never open until every camera is ready.
+            var prepare = ClosePlayersAsync(replacing: true);
+            var build = Task.Run(() => _mediaSourceBuilder.Build(clip, null, token), token);
+            await Task.WhenAll(prepare, build);
+            token.ThrowIfCancellationRequested();
+            var mediaSource = await build;
 
-        Log.Information(
-            "Starting clip playback. ClipName={ClipName}; ClipPath={ClipPath}; ChunkCount={ChunkCount}; Duration={Duration}",
-            clip.Name,
-            clip.FullPath,
-            clip.Chunks.Count,
-            mediaSource.Duration);
+            Log.Information(
+                "Starting clip playback. ClipName={ClipName}; ClipPath={ClipPath}; ChunkCount={ChunkCount}; Duration={Duration}",
+                clip.Name,
+                clip.FullPath,
+                clip.Chunks.Count,
+                mediaSource.Duration);
 
-        await OpenSourceAsync(session, mediaSource, startPosition ?? ResolveEventStartPosition(clip, mediaSource), play, token);
+            await OpenSourceAsync(session, mediaSource, startPosition ?? ResolveEventStartPosition(clip, mediaSource), play, token);
+        }
+        finally
+        {
+            // A missing camera, failed probe or superseded selection must release the previous file handles.
+            await ClosePlayersAsync(onlyUnused: session.IsOpen);
+        }
     }
 
     /// <summary>
@@ -557,7 +568,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
         // A first open finds every player already closed; a recovery reopen still has the failed media loaded.
         if (_players.Values.Any(player => player.IsOpen))
         {
-            await CloseAllPlayersAsync();
+            await ClosePlayersAsync();
             token.ThrowIfCancellationRequested();
         }
 
@@ -902,12 +913,15 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
     private Task ForEachOpenPlayerAsync(Func<ICameraPlayer, Task> action) =>
         Task.WhenAll(_players.Values.Where(player => player.IsOpen).Select(action));
 
-    private Task CloseAllPlayersAsync() =>
-        Task.WhenAll(_players.Select(async pair =>
+    private Task ClosePlayersAsync(bool onlyUnused = false, bool replacing = false) =>
+        Task.WhenAll(_players.Where(pair => !onlyUnused || !pair.Value.IsOpen).Select(async pair =>
         {
             try
             {
-                await pair.Value.CloseAsync();
+                if (replacing)
+                    await pair.Value.PrepareForReplacementAsync();
+                else
+                    await pair.Value.CloseAsync();
             }
             catch (Exception ex) when (ex is not ObjectDisposedException || !_isDisposed)
             {
@@ -1134,7 +1148,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
             session.RecoveryAttempts);
 
         var excludedBefore = session.ExcludedChunks.ToHashSet();
-        var rebuilt = await Task.Run(() => _mediaSourceBuilder.Build(clip, excludedBefore), token);
+        var rebuilt = await Task.Run(() => _mediaSourceBuilder.Build(clip, excludedBefore, token), token);
 
         if (rebuilt.AutoExcludedChunkIndices.Any(index => !excludedBefore.Contains(index)))
         {
@@ -1151,7 +1165,7 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
 
             Log.Warning("Excluding the chunk containing the failure position. ClipName={ClipName}; BadChunkIndex={BadChunkIndex}", clip.Name, positionDerivedIndex);
             var exclusions = session.ExcludedChunks.ToHashSet();
-            rebuilt = await Task.Run(() => _mediaSourceBuilder.Build(clip, exclusions), token);
+            rebuilt = await Task.Run(() => _mediaSourceBuilder.Build(clip, exclusions, token), token);
         }
 
         if (rebuilt.ChunkStarts.Count == 0)
