@@ -67,13 +67,21 @@ public sealed class ClipExporter(
 
         // Unique per export (unlike the deterministic playback playlists): two exports of the same clip may overlap in time and must not clobber each other's scripts.
         var scriptPath = Path.Combine(ExportScriptDirectory, $"{Guid.NewGuid():N}.ffconcat");
-        await File.WriteAllTextAsync(scriptPath, BuildConcatScript(entries), cancellationToken);
+
+        // A sibling file lets us replace the destination in one move, even on a different drive from TEMP.
+        var stagingPath = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(request.OutputPath))!, $".sentrydeck-{Guid.NewGuid():N}.mp4");
 
         var stopwatch = Stopwatch.StartNew();
 
         try
         {
-            await runFfmpeg(ffmpegPath, BuildArguments(scriptPath, request.OutputPath), cancellationToken);
+            await File.WriteAllTextAsync(scriptPath, BuildConcatScript(entries), cancellationToken);
+            await runFfmpeg(ffmpegPath, BuildArguments(scriptPath, stagingPath), cancellationToken);
+            if (Mp4DurationReader.TryReadDuration(stagingPath) is not { } duration || duration <= TimeSpan.Zero)
+                throw new InvalidDataException("FFmpeg produced no playable video for this selection.");
+
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(stagingPath, request.OutputPath, overwrite: true);
             Log.Information(
                 "Exported clip range. Clip={ClipName}; Camera={Camera}; Start={Start}; End={End}; Output={Output}; ElapsedMs={ElapsedMs}",
                 request.Clip.Name,
@@ -83,14 +91,9 @@ public sealed class ClipExporter(
                 request.OutputPath,
                 stopwatch.ElapsedMilliseconds);
         }
-        catch
-        {
-            // Don't leave a broken half-written file where the user asked to save.
-            await TryDeleteAsync(request.OutputPath);
-            throw;
-        }
         finally
         {
+            await TryDeleteAsync(stagingPath);
             await TryDeleteAsync(scriptPath);
         }
     }
