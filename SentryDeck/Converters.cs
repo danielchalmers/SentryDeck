@@ -46,6 +46,18 @@ public sealed class BoolToTextConverter : MarkupExtension, IValueConverter
         => throw new NotSupportedException();
 }
 
+/// <summary>Leave room for the seek bar when the transport controls are crowded.</summary>
+public sealed class TransportLabelVisibilityConverter : MarkupExtension, IValueConverter
+{
+    public override object ProvideValue(IServiceProvider serviceProvider) => this;
+
+    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
+        => value is double width && width >= 920 ? Visibility.Visible : Visibility.Collapsed;
+
+    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
 /// <summary>
 /// The widest a grid column may get: what is left of the grid's ActualWidth once its other columns have <see cref="Reserved"/>, and never more than <see cref="Maximum"/>.
 /// </summary>
@@ -115,22 +127,10 @@ public sealed class ClipAutomationNameConverter : MarkupExtension, IMultiValueCo
             }
         }
 
-        // The list marks its estimate with a tilde, a clip shorter than a minute with a less-than sign, and a clip with no footage with a dash.
-        // Read aloud, none of them means what it shows, and a screen reader that skips the less-than sign would give a clip of a few seconds a whole minute.
-        if (values.Length > 3 && values[3] is string length)
+        // A screen reader that skips the less-than sign would give a clip of a few seconds a whole minute.
+        if (values.Length > 3 && values[3] is string { Length: > 0 } length)
         {
-            if (length.StartsWith('~'))
-            {
-                parts.Add($"about {length[1..]}");
-            }
-            else if (length.StartsWith('<'))
-            {
-                parts.Add($"under {length[1..]}");
-            }
-            else if (length is not ("" or "—"))
-            {
-                parts.Add(length);
-            }
+            parts.Add(length.StartsWith('<') ? $"under {length[1..]}" : $"about {length}");
         }
 
         return string.Join(", ", parts);

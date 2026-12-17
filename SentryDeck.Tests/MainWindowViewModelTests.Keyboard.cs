@@ -31,18 +31,59 @@ public sealed partial class MainWindowViewModelTests
         front.Seeks[^1].Position.ShouldBe(TimeSpan.FromSeconds(60) - VideoPlayerController.EndSeekMargin);
     }
 
+    [Theory]
+    [InlineData(Key.J, 10)]
+    [InlineData(Key.L, 30)]
+    public void SeekShortcut_Playing_MovesTenSeconds(Key key, int seconds)
+    {
+        using var clipFiles = TestClipFiles.Create(chunkCount: 1);
+        var (vm, controller, front) = CreateViewModelWithOpenedClip(clipFiles.Clip);
+        controller.Position = TimeSpan.FromSeconds(20);
+
+        RunPinnedToTestThread(() => vm.HandleKeyDownAsync(key, ModifierKeys.None));
+
+        front.Seeks[^1].Position.ShouldBe(TimeSpan.FromSeconds(seconds));
+        vm.HandleKeyDown(key, ModifierKeys.Control).ShouldBeFalse();
+    }
+
     [Fact]
-    public void Space_TogglesPlayPause()
+    public async Task DeleteShortcut_VisibleSelection_AsksBeforeDeleting()
+    {
+        var clips = ClipsWithDistinctPaths(2);
+        var vm = await LoadedViewModelAsync(clips);
+        CamClip prompted = null;
+        vm.Library.ConfirmDeleteClip = (clip, _) =>
+        {
+            prompted = clip;
+            return false;
+        };
+
+        vm.HandleKeyDown(Key.Delete, ModifierKeys.None).ShouldBeFalse();
+        vm.Library.ListSelection = clips[0];
+        vm.HandleKeyDown(Key.Delete, ModifierKeys.Shift).ShouldBeFalse();
+        (await vm.HandleKeyDownAsync(Key.Delete, ModifierKeys.None)).ShouldBeTrue();
+        prompted.ShouldBeSameAs(clips[0]);
+        vm.Library.ClipCount.ShouldBe(2);
+
+        vm.Library.FilterText = "no matches";
+        vm.Library.ApplyFilter();
+        vm.HandleKeyDown(Key.Delete, ModifierKeys.None).ShouldBeFalse();
+    }
+
+    [Theory]
+    [InlineData(Key.Space)]
+    [InlineData(Key.K)]
+    public void PlayShortcut_Playing_TogglesPlayPause(Key key)
     {
         using var clipFiles = TestClipFiles.Create(chunkCount: 1);
         var (vm, _, front) = CreateViewModelWithOpenedClip(clipFiles.Clip);
         var playsAfterOpen = front.Count("play");
         var pausesAfterOpen = front.Count("pause");
 
-        RunPinnedToTestThread(() => vm.HandleKeyDownAsync(Key.Space, ModifierKeys.None));
+        RunPinnedToTestThread(() => vm.HandleKeyDownAsync(key, ModifierKeys.None));
         front.Count("pause").ShouldBe(pausesAfterOpen + 1); // the clip was playing after the open
 
-        RunPinnedToTestThread(() => vm.HandleKeyDownAsync(Key.Space, ModifierKeys.None));
+        RunPinnedToTestThread(() => vm.HandleKeyDownAsync(key, ModifierKeys.None));
         front.Count("play").ShouldBe(playsAfterOpen + 1);
     }
 

@@ -293,7 +293,7 @@ public partial class MainWindow : Window
     /// </remarks>
     internal static void ShowNewResults(ListBox list)
     {
-        list.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        list.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (list.SelectedItem is { } item)
             {

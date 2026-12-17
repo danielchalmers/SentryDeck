@@ -1,3 +1,4 @@
+using System.Collections.Specialized;
 using System.Globalization;
 using System.IO;
 using System.Windows.Input;
@@ -396,16 +397,56 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task ApplyFilter_SameMatches_DoesNotResetRowsOrRequestScrolling()
+    {
+        var vm = await LoadedViewModelAsync(TestClips.Create(3));
+        vm.Library.FilterText = "Cli";
+        vm.Library.ApplyFilter();
+        var changes = 0;
+        var rows = (INotifyCollectionChanged)vm.Library.DisplayedClips;
+        rows.CollectionChanged += (_, _) => changes++;
+        vm.Library.ResultsReplaced += (_, _) => changes++;
+
+        vm.Library.FilterText = "Clip";
+        vm.Library.ApplyFilter();
+
+        changes.ShouldBe(0);
+        vm.Library.DisplayedClips.ShouldBe(vm.Library.FilteredClips);
+    }
+
+    [Fact]
+    public async Task DeleteClip_SelectedRow_RemovesOnlyThatRowDuringPendingSearch()
+    {
+        var clips = ClipsWithDistinctPaths(3);
+        var vm = await LoadedViewModelAsync(clips);
+        vm.Library.ListSelection = clips[1];
+        vm.Library.ConfirmDeleteClip = (_, _) => true;
+        vm.Library.FindFileInUse = _ => null;
+        vm.Library.RecycleClipFolder = _ => { };
+        var rows = (INotifyCollectionChanged)vm.Library.DisplayedClips;
+        var changes = new List<NotifyCollectionChangedEventArgs>();
+        rows.CollectionChanged += (_, e) => changes.Add(e);
+
+        vm.Library.FilterText = "clip0";
+        await vm.Library.DeleteClipCommand.ExecuteAsync(clips[1]);
+
+        changes.Single().OldItems[0].ShouldBeSameAs(clips[1]);
+        vm.Library.DisplayedClips.Count.ShouldBe(2);
+        vm.Library.ApplyFilter();
+        vm.Library.DisplayedClips.ShouldBe([clips[0]]);
+    }
+
+    [Fact]
     public async Task ApplyFilter_SearchChanged_RaisesResultsReplacedOnceTheListIsRebound()
     {
-        var clips = TestClips.Create(3);
+        var clips = ClipsWithDistinctPaths(3);
         var vm = await LoadedViewModelAsync(clips);
         vm.Library.ListSelection = clips[1];
         var notifications = new List<string>();
         vm.Library.PropertyChanged += (_, e) => notifications.Add(e.PropertyName);
         vm.Library.ResultsReplaced += (_, _) => notifications.Add(nameof(ClipLibraryViewModel.ResultsReplaced));
 
-        vm.Library.FilterText = "Clip 1";
+        vm.Library.FilterText = "clip1";
         vm.Library.ApplyFilter();
 
         // The list kept its old scroll offset, so the view scrolls to the highlighted row or the top results, which it can only find once both belong to the new search.

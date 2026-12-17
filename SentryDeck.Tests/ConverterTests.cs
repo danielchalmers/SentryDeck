@@ -10,6 +10,15 @@ public sealed class ConverterTests
     private static readonly DateTime Moment = new(2023, 12, 16, 15, 53, 0);
 
     [Theory]
+    [InlineData(824, Visibility.Collapsed)]
+    [InlineData(920, Visibility.Visible)]
+    [InlineData(1200, Visibility.Visible)]
+    public void TransportLabelVisibilityConverter_BarWidth_ReservesRoomForSeeking(double width, Visibility expected)
+    {
+        new TransportLabelVisibilityConverter().Convert(width, typeof(Visibility), null, null).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData(true, Visibility.Visible)]
     [InlineData(false, Visibility.Collapsed)]
     public void BoolToVisibilityConverter_MapsBooleanToVisibility(bool input, Visibility expected)
@@ -166,10 +175,10 @@ public sealed class ConverterTests
     }
 
     [Theory]
-    [InlineData(0, "—")]
-    [InlineData(1, "~1 min")]
-    [InlineData(60, "~1h 0m")]
-    [InlineData(95, "~1h 35m")]
+    [InlineData(0, "")]
+    [InlineData(1, "1 min")]
+    [InlineData(60, "1h 0m")]
+    [InlineData(95, "1h 35m")]
     public void ClipDurationConverter_RendersTheModeledChunkDuration(int chunkCount, string expected)
     {
         // A clip built without a scan has no measured final chunk, so every chunk models 60s and the chunk count is the estimate in minutes.
@@ -182,19 +191,19 @@ public sealed class ConverterTests
     [Fact]
     public void ClipDurationConverter_ScannedClipEndingInAPartialChunk_ReadsTheRecordedLength()
     {
-        // Ten full minutes plus the short tail Tesla writes when recording stops: the player shows about 10:08, so the list must not say "~11 min".
+        // Ten full minutes plus the short tail Tesla writes when recording stops: the player shows about 10:08, so the list must not say "11 min".
         var durations = Enumerable.Repeat(TimeSpan.FromSeconds(60), 10).Append(TimeSpan.FromSeconds(8.5)).ToList();
         using var files = TestClipFiles.Create(durations.Count, chunkDurations: durations);
 
         var result = new ClipDurationConverter().Convert(CamClip.Map(files.RootPath), typeof(string), null, null);
 
-        result.ShouldBe("~10 min");
+        result.ShouldBe("10 min");
     }
 
     [Fact]
     public void ClipDurationConverter_ScannedClipShorterThanHalfAMinute_ReadsLessThanAMinute()
     {
-        // A 10s clip used to read "~1 min"; rounding it down to "0 min" or the no-footage dash would be just as wrong.
+        // A 10s clip used to read "1 min"; rounding it down to "0 min" or leaving it blank would be just as wrong.
         using var files = TestClipFiles.Create(1, chunkDurations: [TimeSpan.FromSeconds(10)]);
 
         var result = new ClipDurationConverter().Convert(CamClip.Map(files.RootPath), typeof(string), null, null);

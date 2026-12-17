@@ -503,7 +503,7 @@
 
         <!--  Day-grouped clip view; grouping lives in XAML via the shared VmProxy above.  -->
         <CollectionViewSource x:Key="GroupedClips"
-                              Source="{Binding Data.Library.FilteredClips, Source={StaticResource VmProxy}}">
+                              Source="{Binding Data.Library.DisplayedClips, Source={StaticResource VmProxy}}">
             <CollectionViewSource.GroupDescriptions>
                 <PropertyGroupDescription Converter="{local:DateOnlyConverter}"
                                           PropertyName="Timestamp" />
@@ -512,7 +512,7 @@
 
         <!--  Shared clip context menu (Tag on the item = the view-model).  -->
         <ContextMenu x:Key="ClipContextMenu">
-            <MenuItem Header="Open clip folder"
+            <MenuItem Header="Open folder"
                       Command="{Binding PlacementTarget.Tag.Library.OpenClipFolderCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -527,7 +527,7 @@
                 </MenuItem.Icon>
             </MenuItem>
             <!--  ±30s of footage around the event moment.  -->
-            <MenuItem Header="Save event clip…"
+            <MenuItem Header="Save event"
                       Command="{Binding PlacementTarget.Tag.Trim.SaveEventClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -535,7 +535,7 @@
                 </MenuItem.Icon>
             </MenuItem>
             <Separator />
-            <MenuItem Header="Copy clip name"
+            <MenuItem Header="Copy name"
                       Command="{Binding PlacementTarget.Tag.Library.CopyClipNameCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -561,7 +561,8 @@
                 Deletes the whole clip folder so the timeline can be tidied in place.
                 The header doesn't name the Recycle Bin because a drive that can't recycle the clip deletes it permanently; the confirmation says which one happens.
             -->
-            <MenuItem Header="Delete clip…"
+            <MenuItem Header="Delete"
+                      InputGestureText="Del"
                       Command="{Binding PlacementTarget.Tag.Library.DeleteClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -633,7 +634,7 @@
 
                         <TextBlock Grid.Column="0"
                                    Text="&#xE721;"
-                                   Margin="2,0,8,0"
+                                   Margin="2,0,0,0"
                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                    Style="{StaticResource AppGlyph}" />
 
@@ -807,11 +808,11 @@
                                         <TextBlock Text="&#xE714;"
                                                    HorizontalAlignment="Center"
                                                    VerticalAlignment="Center"
-                                                   FontSize="22"
-                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}">
+                                                   FontFamily="{DynamicResource SymbolThemeFontFamily}"
+                                                   FontSize="22">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock"
-                                                       BasedOn="{StaticResource AppGlyph}">
+                                                       BasedOn="{StaticResource ClipListTertiaryTextBlock}">
                                                     <Setter Property="Visibility" Value="Collapsed" />
                                                     <Style.Triggers>
                                                         <DataTrigger Binding="{Binding Source, ElementName=ThumbnailImage}"
@@ -902,7 +903,7 @@
                                                    VerticalAlignment="Center"
                                                    FontFamily="{DynamicResource SymbolThemeFontFamily}"
                                                    FontSize="12"
-                                                   Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
+                                                   Style="{StaticResource ClipListTertiaryTextBlock}" />
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding Event.City}"
                                                    Margin="5,0,0,0"
@@ -1318,7 +1319,7 @@
 
                             <!--  Loading / rendering status  -->
                             <StackPanel Visibility="{Binding IsLoading, Converter={local:BoolToVisibilityConverter}}">
-                                <TextBlock Text="Loading..."
+                                <TextBlock Text="Loading…"
                                            Margin="0,0,0,16"
                                            HorizontalAlignment="Center"
                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}"
@@ -1625,7 +1626,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE792;"
                                                Style="{StaticResource AppGlyphInButton}" />
-                                    <TextBlock Text="Export…"
+                                    <TextBlock Text="Export"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
@@ -1644,7 +1645,7 @@
                     <!--  Player Controls: transport · event/trim · scrubber · time · speed, one row  -->
                     <Border Padding="16,10"
                             Background="{DynamicResource LayerFillColorDefaultBrush}">
-                        <Grid>
+                        <Grid x:Name="TransportBar">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="Auto" />
@@ -1690,7 +1691,7 @@
                                     AutomationProperties.Name="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause|Play'}"
                                     IsEnabled="{Binding Playback.CanPlayPause}"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause (Space)|Play (Space)'}" />
+                                    ToolTip="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause (Space or K)|Play (Space or K)'}" />
 
                             <Button Command="{Binding Playback.StepFrameForwardCommand}"
                                     Margin="0,0,10,0"
@@ -1725,11 +1726,7 @@
                             </Button>
                         </StackPanel>
 
-                        <!--
-                            Event + Trim cluster. Unlike the transport icons (universal player
-                            symbols), these two are app-specific actions, so they carry text
-                            labels; a divider separates them from the transport cluster.
-                        -->
+                        <!--  Event and Trim keep their icons when space is tight.  -->
                         <StackPanel Grid.Column="1"
                                     VerticalAlignment="Center"
                                     Orientation="Horizontal">
@@ -1746,12 +1743,14 @@
                                     AutomationProperties.Name="Jump to event"
                                     IsEnabled="{Binding Playback.HasEventMarker}"
                                     Style="{StaticResource SubtleIconButton}"
-                                    ToolTip="Jump to the moment the event fired (E)">
+                                    ToolTip="Jump to event (E)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE7C1;"
-                                               Style="{StaticResource AppGlyphInButton}" />
+                                               Style="{StaticResource AppGlyph}" />
                                     <TextBlock Text="Event"
-                                               VerticalAlignment="Center" />
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding ActualWidth, ElementName=TransportBar, Converter={local:TransportLabelVisibilityConverter}}" />
                                 </StackPanel>
                             </Button>
 
@@ -1765,12 +1764,14 @@
                                                        AutomationProperties.Name="Trim clip"
                                                        IsChecked="{Binding Trim.IsTrimming, Mode=OneWay}"
                                                        Style="{StaticResource SubtleIconButton}"
-                                                       ToolTip="Cut a section of this clip to share (I / O to mark)">
+                                                       ToolTip="Trim clip (I for start, O for end)">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xE8C6;"
-                                               Style="{StaticResource AppGlyphInButton}" />
+                                               Style="{StaticResource AppGlyph}" />
                                     <TextBlock Text="Trim"
-                                               VerticalAlignment="Center" />
+                                               Margin="8,0,0,0"
+                                               VerticalAlignment="Center"
+                                               Visibility="{Binding ActualWidth, ElementName=TransportBar, Converter={local:TransportLabelVisibilityConverter}}" />
                                 </StackPanel>
                             </local:CommandToggleButton>
                         </StackPanel>
@@ -1840,7 +1841,7 @@
                                     Command="{Binding Playback.ResetSpeedCommand}"
                                     AutomationProperties.Name="{Binding Playback.PlaybackSpeedText, StringFormat='Playback speed {0}'}"
                                     Style="{StaticResource SubtleIconButton}"
-                                    ToolTip="Playback speed — click to reset to 1x">
+                                    ToolTip="Playback speed. Click to reset to 1x">
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="&#xEC57;"
                                                FontSize="15"
@@ -1961,7 +1962,7 @@
                                     <Run Text="Select folder"
                                          FontWeight="SemiBold"
                                          Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                    <Run Text="to pick your TeslaCam directory — USB drives are found automatically." />
+                                    <Run Text="to pick your TeslaCam folder. USB drives are found automatically." />
                                 </TextBlock>
                             </Grid>
                             <Grid Margin="0,0,0,10">
@@ -1987,7 +1988,7 @@
                                            Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                            TextWrapping="Wrap">
                                     <Run Text="Choose a clip" />
-                                    <Run Text="from the timeline on the left to start playback." />
+                                    <Run Text="in the sidebar to start playback." />
                                 </TextBlock>
                             </Grid>
                             <Grid>
@@ -2024,7 +2025,7 @@
                                 <StackPanel Margin="0,0,0,8"
                                             Orientation="Horizontal">
                                     <Border Style="{StaticResource Keycap}">
-                                        <TextBlock Text="Space" Style="{StaticResource KeycapText}" />
+                                        <TextBlock Text="Space / K" Style="{StaticResource KeycapText}" />
                                     </Border>
                                     <TextBlock Text="Play / pause" Style="{StaticResource AboutShortcutLabel}" />
                                 </StackPanel>
@@ -2034,6 +2035,20 @@
                                         <TextBlock Text="&#x2190; / &#x2192;" Style="{StaticResource KeycapText}" />
                                     </Border>
                                     <TextBlock Text="Seek 5 seconds" Style="{StaticResource AboutShortcutLabel}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,8"
+                                            Orientation="Horizontal">
+                                    <Border Style="{StaticResource Keycap}">
+                                        <TextBlock Text="J / L" Style="{StaticResource KeycapText}" />
+                                    </Border>
+                                    <TextBlock Text="Seek 10 seconds" Style="{StaticResource AboutShortcutLabel}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,8"
+                                            Orientation="Horizontal">
+                                    <Border Style="{StaticResource Keycap}">
+                                        <TextBlock Text="Delete" Style="{StaticResource KeycapText}" />
+                                    </Border>
+                                    <TextBlock Text="Open the delete confirmation" Style="{StaticResource AboutShortcutLabel}" />
                                 </StackPanel>
                                 <StackPanel Margin="0,0,0,8"
                                             Orientation="Horizontal">
@@ -2255,17 +2270,29 @@
                                     <TextBlock Margin="0,0,0,8">
                                         <Hyperlink NavigateUri="https://github.com/danielchalmers/SentryDeck"
                                                    RequestNavigate="Hyperlink_RequestNavigate">
-                                            <Run Text="&#xE8A7;"
-                                                 FontFamily="{DynamicResource SymbolThemeFontFamily}" />
-                                            <Run Text="  View Sentry Deck on GitHub" />
+                                            <InlineUIContainer BaselineAlignment="Center">
+                                                <TextBlock Text="&#xE8A7;"
+                                                           Width="16"
+                                                           Margin="0,0,6,0"
+                                                           FontSize="14"
+                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                           Style="{StaticResource AppGlyph}"
+                                                           TextAlignment="Center" />
+                                            </InlineUIContainer><Run Text="View Sentry Deck on GitHub" />
                                         </Hyperlink>
                                     </TextBlock>
                                     <TextBlock Margin="0,0,0,8">
                                         <Hyperlink NavigateUri="https://github.com/danielchalmers/SentryDeck/issues"
                                                    RequestNavigate="Hyperlink_RequestNavigate">
-                                            <Run Text="&#xEBE8;"
-                                                 FontFamily="{DynamicResource SymbolThemeFontFamily}" />
-                                            <Run Text="  Report a bug / request a feature" />
+                                            <InlineUIContainer BaselineAlignment="Center">
+                                                <TextBlock Text="&#xEBE8;"
+                                                           Width="16"
+                                                           Margin="0,0,6,0"
+                                                           FontSize="14"
+                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                           Style="{StaticResource AppGlyph}"
+                                                           TextAlignment="Center" />
+                                            </InlineUIContainer><Run Text="Report a bug or request a feature" />
                                         </Hyperlink>
                                     </TextBlock>
                                 </StackPanel>
@@ -2320,17 +2347,6 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,12,12">
                                         <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/SteamAccountSwitcher"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                SteamAccountSwitcher
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Swap Steam accounts from the system tray."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
                                             <Hyperlink NavigateUri="https://github.com/danielchalmers/Network-Monitor"
                                                        RequestNavigate="Hyperlink_RequestNavigate">
                                                 Network Monitor
@@ -2353,34 +2369,12 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,12,12">
                                         <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/Nuntia"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                Nuntia
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Generate release notes with AI."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
                                             <Hyperlink NavigateUri="https://github.com/danielchalmers/Dayboard"
                                                        RequestNavigate="Hyperlink_RequestNavigate">
                                                 Dayboard
                                             </Hyperlink>
                                         </TextBlock>
                                         <TextBlock Text="Countdowns and clocks on your browser's new tab."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/AutoTriage"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                AutoTriage
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Triage GitHub issues and PRs with AI."
                                                    Margin="0,4,0,8"
                                                    Style="{StaticResource ProjectDescriptionTextBlock}" />
                                     </StackPanel>

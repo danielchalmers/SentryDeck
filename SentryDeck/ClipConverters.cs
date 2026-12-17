@@ -97,7 +97,7 @@ public sealed class DateOnlyConverter : MarkupExtension, IValueConverter
 }
 
 /// <summary>
-/// Estimated clip duration as a human string, e.g. "~5 min" (from <see cref="CamClip.EstimatedDuration"/>).
+/// Estimated clip duration as a human string, e.g. "5 min" (from <see cref="CamClip.EstimatedDuration"/>).
 /// </summary>
 public sealed class ClipDurationConverter : MarkupExtension, IValueConverter
 {
@@ -110,16 +110,16 @@ public sealed class ClipDurationConverter : MarkupExtension, IValueConverter
 
         var duration = clip.EstimatedDuration;
         if (duration <= TimeSpan.Zero)
-            return "—";
+            return string.Empty;
 
-        // A clip of a few seconds has footage, so it must not round down to the dash that means there is none.
+        // A clip of a few seconds has footage, so it must not round down to zero minutes.
         var minutes = (int)Math.Round(duration.TotalMinutes);
         if (minutes == 0)
             return "<1 min";
 
         return minutes < 60
-            ? $"~{minutes} min"
-            : $"~{minutes / 60}h {minutes % 60}m";
+            ? $"{minutes} min"
+            : $"{minutes / 60}h {minutes % 60}m";
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture)
