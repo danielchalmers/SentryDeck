@@ -8,6 +8,33 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
     private readonly TestPlaylistDirectory _playlists = new();
 
     [Fact]
+    public void Build_OneIncludedRecording_OpensItDirectlyWithoutCreatingPlaylists()
+    {
+        using var files = TestClipFiles.Create(2);
+        var builder = new FfconcatMediaSourceBuilder { PlaylistDirectory = _playlists.Path, OpenSingleFilesDirectly = true };
+        var source = builder.Build(files.Clip, new HashSet<int> { 0 });
+
+        foreach (var camera in CameraNames.All)
+            source.CameraPlaylistPaths[camera].ShouldBe(files.GetPath(1, camera));
+        source.Duration.ShouldBe(TimeSpan.FromMinutes(1));
+        Directory.Exists(_playlists.Path).ShouldBeFalse();
+    }
+
+    [Fact]
+    public void Build_ShortSideCamera_OpensItDirectlyAndKeepsFrontPlaylist()
+    {
+        using var files = TestClipFiles.Create(2);
+        File.Delete(files.GetPath(1, CameraNames.Back));
+        var builder = new FfconcatMediaSourceBuilder { PlaylistDirectory = _playlists.Path, OpenSingleFilesDirectly = true };
+        var source = builder.Build(files.Clip);
+
+        source.CameraPlaylistPaths[CameraNames.Back].ShouldBe(files.GetPath(0, CameraNames.Back));
+        source.DurationOf(CameraNames.Back).ShouldBe(TimeSpan.FromMinutes(1));
+        source.CameraPlaylistPaths[CameraNames.Front].ShouldEndWith(".ffconcat");
+        source.DurationOf(CameraNames.Front).ShouldBe(TimeSpan.FromMinutes(2));
+    }
+
+    [Fact]
     public void Build_CanceledSelection_DoesNotWritePlaylists()
     {
         using var files = TestClipFiles.Create(chunkCount: 1);
