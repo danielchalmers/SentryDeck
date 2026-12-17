@@ -2270,17 +2270,29 @@
                                     <TextBlock Margin="0,0,0,8">
                                         <Hyperlink NavigateUri="https://github.com/danielchalmers/SentryDeck"
                                                    RequestNavigate="Hyperlink_RequestNavigate">
-                                            <Run Text="&#xE8A7;"
-                                                 FontFamily="{DynamicResource SymbolThemeFontFamily}" />
-                                            <Run Text="  View Sentry Deck on GitHub" />
+                                            <InlineUIContainer BaselineAlignment="Center">
+                                                <TextBlock Text="&#xE8A7;"
+                                                           Width="16"
+                                                           Margin="0,0,6,0"
+                                                           FontSize="14"
+                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                           Style="{StaticResource AppGlyph}"
+                                                           TextAlignment="Center" />
+                                            </InlineUIContainer><Run Text="View Sentry Deck on GitHub" />
                                         </Hyperlink>
                                     </TextBlock>
                                     <TextBlock Margin="0,0,0,8">
                                         <Hyperlink NavigateUri="https://github.com/danielchalmers/SentryDeck/issues"
                                                    RequestNavigate="Hyperlink_RequestNavigate">
-                                            <Run Text="&#xEBE8;"
-                                                 FontFamily="{DynamicResource SymbolThemeFontFamily}" />
-                                            <Run Text="  Report a bug / request a feature" />
+                                            <InlineUIContainer BaselineAlignment="Center">
+                                                <TextBlock Text="&#xEBE8;"
+                                                           Width="16"
+                                                           Margin="0,0,6,0"
+                                                           FontSize="14"
+                                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
+                                                           Style="{StaticResource AppGlyph}"
+                                                           TextAlignment="Center" />
+                                            </InlineUIContainer><Run Text="Report a bug or request a feature" />
                                         </Hyperlink>
                                     </TextBlock>
                                 </StackPanel>
@@ -2335,17 +2347,6 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,12,12">
                                         <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/SteamAccountSwitcher"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                SteamAccountSwitcher
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Swap Steam accounts from the system tray."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
                                             <Hyperlink NavigateUri="https://github.com/danielchalmers/Network-Monitor"
                                                        RequestNavigate="Hyperlink_RequestNavigate">
                                                 Network Monitor
@@ -2368,34 +2369,12 @@
                                     </StackPanel>
                                     <StackPanel Margin="0,0,12,12">
                                         <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/Nuntia"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                Nuntia
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Generate release notes with AI."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
                                             <Hyperlink NavigateUri="https://github.com/danielchalmers/Dayboard"
                                                        RequestNavigate="Hyperlink_RequestNavigate">
                                                 Dayboard
                                             </Hyperlink>
                                         </TextBlock>
                                         <TextBlock Text="Countdowns and clocks on your browser's new tab."
-                                                   Margin="0,4,0,8"
-                                                   Style="{StaticResource ProjectDescriptionTextBlock}" />
-                                    </StackPanel>
-                                    <StackPanel Margin="0,0,12,12">
-                                        <TextBlock Style="{StaticResource ProjectTitleTextBlock}">
-                                            <Hyperlink NavigateUri="https://github.com/danielchalmers/AutoTriage"
-                                                       RequestNavigate="Hyperlink_RequestNavigate">
-                                                AutoTriage
-                                            </Hyperlink>
-                                        </TextBlock>
-                                        <TextBlock Text="Triage GitHub issues and PRs with AI."
                                                    Margin="0,4,0,8"
                                                    Style="{StaticResource ProjectDescriptionTextBlock}" />
                                     </StackPanel>
