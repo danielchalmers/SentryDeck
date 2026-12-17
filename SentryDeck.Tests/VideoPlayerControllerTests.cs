@@ -299,6 +299,20 @@ public sealed partial class VideoPlayerControllerTests
     }
 
     [Fact]
+    public async Task SeekAsync_AfterOpeningAtEvent_UsesRegularSeekForFurtherNavigation()
+    {
+        using var rig = new Rig(chunkCount: 3);
+        await rig.OpenAsync(WithEvent(rig.Clip, rig.Clip.Chunks[1].Timestamp.AddSeconds(30)));
+        await rig.Controller.SeekAsync(TimeSpan.FromSeconds(45));
+
+        foreach (var player in rig.Players.Values)
+        {
+            player.OpeningSeekCount.ShouldBe(1);
+            player.Position.ShouldBe(TimeSpan.FromSeconds(45));
+        }
+    }
+
+    [Fact]
     public async Task SelectingClip_WithEvent_PositionsEveryCameraBeforeTheEventThenPlays()
     {
         // A 3-chunk clip spans 0-180s of media time; an event 30s into the second chunk maps to media time 90s, so the clip opens 10s earlier at 80s.

@@ -45,6 +45,9 @@ public interface ICameraPlayer : IDisposable
     /// </summary>
     Task SeekAsync(TimeSpan position, bool accurate = true);
 
+    /// <summary>Positions newly opened media before playback starts.</summary>
+    Task SeekOnOpenAsync(TimeSpan position) => SeekAsync(position);
+
     /// <summary>
     /// Steps a single frame forward or backward from the current position.
     /// Intended for use while paused; the caller is responsible for pausing first if playback is active.

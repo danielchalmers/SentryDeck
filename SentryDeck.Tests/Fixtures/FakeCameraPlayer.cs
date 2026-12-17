@@ -162,6 +162,14 @@ internal sealed class FakeCameraPlayer : ICameraPlayer
             : CloseGate?.Task ?? Task.CompletedTask;
     }
 
+    public int OpeningSeekCount { get; private set; }
+
+    public Task SeekOnOpenAsync(TimeSpan position)
+    {
+        OpeningSeekCount++;
+        return SeekAsync(position);
+    }
+
     public Task SeekAsync(TimeSpan position, bool accurate = true)
     {
         ThrowIfDisposed();
