@@ -22,8 +22,8 @@ public sealed class ClipFiltersViewModelTests
         filters.SetFolders([honk, sentry, manual, copied]);
         filters.Events.Single(item => item.Label == "Honk").IsSelected = true;
         filters.Events.Single(item => item.Label == "Sentry").IsSelected = true;
-        filters.Folders.Single(item => item.Label == @"TeslaCam\SavedClips").IsSelected = true;
-        filters.Folders.Single(item => item.Label == @"TeslaCam\SentryClips").IsSelected = true;
+        filters.Folders.Single(item => item.Label == Drive + @"\SavedClips").IsSelected = true;
+        filters.Folders.Single(item => item.Label == Drive + @"\SentryClips").IsSelected = true;
 
         filters.Matches(honk).ShouldBeTrue();
         filters.Matches(sentry).ShouldBeTrue();
@@ -88,7 +88,7 @@ public sealed class ClipFiltersViewModelTests
         await library.LoadClipsAsync([Drive]);
 
         var folders = library.Filters.Folders;
-        folders.Select(option => option.Label).ShouldBe([@"Archive\SavedClips", @"Archive\SentryClips", @"Car\SavedClips"]);
+        folders.Select(option => option.Label).ShouldBe([Drive + @"\Archive\SavedClips", Drive + @"\Archive\SentryClips", Drive + @"\Car\SavedClips"]);
         folders[1].IsSelected = true;
         folders[2].IsSelected = true;
 
@@ -106,7 +106,7 @@ public sealed class ClipFiltersViewModelTests
 
         filters.SetFolders([recent, copy, loose]);
 
-        filters.Folders.Select(option => option.Label).ShouldBe(["Other", "RecentClips", "Vacation"]);
+        filters.Folders.Select(option => option.Label).ShouldBe([Drive + @"\Other", Drive + @"\RecentClips", Drive + @"\Vacation"]);
     }
 
     [Fact]
@@ -120,12 +120,12 @@ public sealed class ClipFiltersViewModelTests
         library.ConfirmDeleteClip = (_, _) => true;
         library.FindFileInUse = _ => null;
         library.RecycleClipFolder = _ => { };
-        library.Filters.Folders.Single(option => option.Label == "SavedClips").IsSelected = true;
+        library.Filters.Folders.Single(option => option.Label == Drive + @"\SavedClips").IsSelected = true;
         library.DisplayedClips.ShouldBe([selected]);
 
         await library.DeleteClipCommand.ExecuteAsync(selected);
 
-        library.Filters.Folders.Single().Label.ShouldBe("SentryClips");
+        library.Filters.Folders.Single().Label.ShouldBe(Drive + @"\SentryClips");
         library.HasSearch.ShouldBeFalse();
         library.DisplayedClips.ShouldBe([other]);
     }

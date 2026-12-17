@@ -625,7 +625,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         }
     }
 
-    internal static bool IsInside(string path, string folder)
+    private static bool IsInside(string path, string folder)
     {
         // A drive root keeps its trailing separator; anything else needs one so D:\TeslaCam2 doesn't count as inside D:\TeslaCam.
         // The length check keeps a drive root from counting as inside itself.

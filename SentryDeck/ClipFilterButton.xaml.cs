@@ -1,7 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Threading;
+using System.Windows.Media;
 
 namespace SentryDeck;
 
@@ -11,27 +12,49 @@ public partial class ClipFilterButton : UserControl
 
     internal bool IsOpen => Flyout.IsOpen;
 
-    private void OpenFilters(object sender, RoutedEventArgs e)
+    private void ToggleFilters(object sender, RoutedEventArgs e)
     {
         Flyout.PlacementTarget = (UIElement)Parent;
-        Flyout.IsOpen = true;
+        Flyout.IsOpen = !Flyout.IsOpen;
     }
 
     private void OnOpened(object sender, EventArgs e)
     {
-        // Let a second click on the funnel dismiss the popup without immediately opening it again.
-        OpenButton.IsHitTestVisible = false;
+        // StaysOpen lets the sidebar receive wheel and scrollbar input without the popup capturing the mouse.
+        var owner = Window.GetWindow(this);
+        owner.PreviewMouseDown += OnOwnerMouseDown;
+        owner.Deactivated += Dismiss;
+        owner.LocationChanged += Dismiss;
+        owner.SizeChanged += Dismiss;
         EventOptions.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
     }
 
-    private void OnClosed(object sender, EventArgs e) => OpenButton.IsHitTestVisible = true;
+    private void OnClosed(object sender, EventArgs e)
+    {
+        if (Window.GetWindow(this) is not { } owner)
+            return;
 
-    // The calendar takes mouse capture in its own popup.
-    // Wait for the click that selected a day to finish before resuming outside-click dismissal.
-    private void CalendarOpened(object sender, RoutedEventArgs e) => Flyout.StaysOpen = true;
+        owner.PreviewMouseDown -= OnOwnerMouseDown;
+        owner.Deactivated -= Dismiss;
+        owner.LocationChanged -= Dismiss;
+        owner.SizeChanged -= Dismiss;
+    }
 
-    private void CalendarClosed(object sender, RoutedEventArgs e) =>
-        Dispatcher.InvokeAsync(() => Flyout.StaysOpen = FromDate.IsDropDownOpen || ThroughDate.IsDropDownOpen, DispatcherPriority.Background);
+    private void Dismiss(object sender, EventArgs e) => Flyout.IsOpen = false;
+
+    private void OnOwnerMouseDown(object sender, MouseButtonEventArgs e)
+    {
+        if (IsMouseOver || Flyout.Child.IsMouseOver || FromDate.IsDropDownOpen || ThroughDate.IsDropDownOpen)
+            return;
+
+        for (var target = e.OriginalSource as Visual; target is not null; target = VisualTreeHelper.GetParent(target) as Visual)
+        {
+            if (target is ScrollBar)
+                return;
+        }
+
+        Flyout.IsOpen = false;
+    }
 
     private void OnFlyoutKeyDown(object sender, KeyEventArgs e)
     {

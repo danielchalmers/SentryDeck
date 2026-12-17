@@ -33,7 +33,7 @@
         <Button x:Name="OpenButton"
                 AutomationProperties.Name="Filter clips"
                 AutomationProperties.ItemStatus="{Binding Filters.IsActive, Converter={local:BoolToTextConverter}, ConverterParameter='Filters active|No filters'}"
-                Click="OpenFilters"
+                Click="ToggleFilters"
                 Style="{StaticResource SubtleIconButton}"
                 ToolTip="Filter clips">
             <Grid>
@@ -54,8 +54,8 @@
                Opened="OnOpened"
                HorizontalOffset="24"
                Placement="Right"
-               StaysOpen="False">
-            <Border Width="352"
+               StaysOpen="True">
+            <Border Width="404"
                     Padding="18,14,18,16"
                     Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
                     BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
@@ -88,16 +88,12 @@
                                     <TextBlock Text="From" Margin="0,0,0,4" Style="{StaticResource AppCaption}" />
                                     <DatePicker x:Name="FromDate"
                                                 AutomationProperties.Name="From"
-                                                CalendarClosed="CalendarClosed"
-                                                CalendarOpened="CalendarOpened"
                                                 SelectedDate="{Binding Filters.From}" />
                                 </StackPanel>
                                 <StackPanel Margin="4,0,0,0">
                                     <TextBlock Text="Through" Margin="0,0,0,4" Style="{StaticResource AppCaption}" />
                                     <DatePicker x:Name="ThroughDate"
                                                 AutomationProperties.Name="Through"
-                                                CalendarClosed="CalendarClosed"
-                                                CalendarOpened="CalendarOpened"
                                                 SelectedDate="{Binding Filters.Through}" />
                                 </StackPanel>
                             </UniformGrid>
@@ -107,8 +103,7 @@
                                     <DataTemplate>
                                         <CheckBox Margin="0,1"
                                                   AutomationProperties.Name="{Binding Value}"
-                                                  IsChecked="{Binding IsSelected}"
-                                                  ToolTip="{Binding Value}">
+                                                  IsChecked="{Binding IsSelected}">
                                             <TextBlock Text="{Binding Label}" TextWrapping="Wrap" />
                                         </CheckBox>
                                     </DataTemplate>

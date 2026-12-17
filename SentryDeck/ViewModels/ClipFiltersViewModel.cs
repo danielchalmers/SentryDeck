@@ -1,4 +1,3 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
@@ -67,15 +66,8 @@ public sealed partial class ClipFiltersViewModel : ObservableObject
         if (paths.SequenceEqual(Folders.Select(option => option.Value), StringComparer.OrdinalIgnoreCase))
             return;
 
-        // Only omit the shared prefix. Identically named folders on different drives need their drive letters.
-        var parent = paths.Length == 0 ? null : Path.GetDirectoryName(paths[0]);
-        while (parent is not null && !paths.All(path => ClipLibraryViewModel.IsInside(path, parent)))
-            parent = Path.GetDirectoryName(parent);
-
         _selectedFolders.IntersectWith(paths);
-        Folders = paths.Select(path => new ClipFilterOption(
-            parent is null ? path : Path.GetRelativePath(parent, path),
-            path, NotifyChanged, _selectedFolders.Contains(path))).ToArray();
+        Folders = paths.Select(path => new ClipFilterOption(path, path, NotifyChanged, _selectedFolders.Contains(path))).ToArray();
         OnPropertyChanged(nameof(IsActive));
     }
 
