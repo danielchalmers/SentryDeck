@@ -10,6 +10,26 @@ public sealed partial class MainWindowViewModelTests
     // --- Clip browsing: the injectable clip loader lets us populate clips without disk I/O ---
 
     [Fact]
+    public async Task FilteredClips_RepeatedReadsReuseSnapshot_InvalidatesOnSearchAndReload()
+    {
+        var clips = TestClips.Create(3);
+        var vm = new MainWindowViewModel(() => null!, clipLoader: _ => clips);
+        await vm.Library.LoadClipsAsync(["root"]);
+        var all = vm.Library.FilteredClips;
+        vm.Library.FilteredClips.ShouldBeSameAs(all);
+
+        vm.Library.FilterText = "Clip";
+        var filtered = vm.Library.FilteredClips;
+        filtered.ShouldNotBeSameAs(all);
+        vm.Library.FilteredClips.ShouldBeSameAs(filtered);
+
+        clips = TestClips.Create(1);
+        await vm.Library.LoadClipsAsync(["root"]);
+        vm.Library.ClipCount.ShouldBe(1);
+        filtered.Count.ShouldBe(3);
+    }
+
+    [Fact]
     public async Task FilteredClips_OrderNewestFirst()
     {
         var clips = TestClips.Create(3); // timestamps increase with index
