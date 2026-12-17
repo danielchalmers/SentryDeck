@@ -23,6 +23,8 @@ internal sealed class FakeCameraPlayer : ICameraPlayer
 
     public bool OpenResult { get; init; } = true;
 
+    public TaskCompletionSource CloseGate { get; set; }
+
     public bool ThrowOnClose { get; init; }
 
     /// <summary>When set, <see cref="OpenAsync"/> waits on it, holding the open in progress so a test can act mid-open.</summary>
@@ -157,7 +159,7 @@ internal sealed class FakeCameraPlayer : ICameraPlayer
 
         return ThrowOnClose
             ? Task.FromException(new InvalidOperationException("close failed"))
-            : Task.CompletedTask;
+            : CloseGate?.Task ?? Task.CompletedTask;
     }
 
     public Task SeekAsync(TimeSpan position, bool accurate = true)

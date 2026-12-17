@@ -8,6 +8,15 @@ public sealed class FfconcatMediaSourceBuilderTests : IDisposable
     private readonly TestPlaylistDirectory _playlists = new();
 
     [Fact]
+    public void Build_CanceledSelection_DoesNotWritePlaylists()
+    {
+        using var files = TestClipFiles.Create(chunkCount: 1);
+        var builder = _playlists.CreateBuilder();
+        Should.Throw<OperationCanceledException>(() => builder.Build(files.Clip, null, new CancellationToken(true)));
+        Directory.Exists(_playlists.Path).ShouldBeFalse();
+    }
+
+    [Fact]
     public void Build_WritesPlaylistWithProbedDurations()
     {
         // Test fixtures write minimal valid mp4 files whose moov encodes a 60s duration.

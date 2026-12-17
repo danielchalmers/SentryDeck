@@ -34,6 +34,12 @@ public interface ICameraPlayer : IDisposable
     Task CloseAsync();
 
     /// <summary>
+    /// Stops presenting the previous clip before replacement.
+    /// A player that retains resources for reuse must report IsOpen false and release them on CloseAsync if no replacement opens.
+    /// </summary>
+    Task PrepareForReplacementAsync() => CloseAsync();
+
+    /// <summary>
     /// Seeks to <paramref name="position"/> and completes once the player has presented the target frame.
     /// Accurate seeks (the default) decode forward to land exactly on the target frame; fast seeks jump to the nearest keyframe, which is far cheaper and suits live scrubbing.
     /// </summary>

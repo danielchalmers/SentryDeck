@@ -181,4 +181,10 @@ public interface IClipMediaSourceBuilder
     /// Excluded chunks contribute no playlist entries, duration, or <see cref="ClipMediaSource.ChunkStarts"/> entry for any camera, so the timeline simply shrinks and all cameras stay in sync.
     /// </summary>
     ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices = null);
+
+    ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        return Build(clip, excludedChunkIndices);
+    }
 }

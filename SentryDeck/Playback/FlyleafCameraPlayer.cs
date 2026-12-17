@@ -163,6 +163,26 @@ internal sealed class FlyleafCameraPlayer : ICameraPlayer
         }
     });
 
+    public async Task PrepareForReplacementAsync()
+    {
+        if (!_isOpen)
+        {
+            await CloseAsync();
+            return;
+        }
+
+        // Flyleaf Open already tears down the previous decoder and clears its surface.
+        // Stop would also reset the shared renderer, serializing all six cameras on every switch.
+        _isOpen = false;
+        Interlocked.Increment(ref _mediaGeneration);
+        await RunCommandAsync(() =>
+        {
+            if (_player.IsPlaying)
+                _player.Pause();
+            WakeStrandedDecoder();
+        });
+    }
+
     public async Task CloseAsync()
     {
         if (_isDisposed || !_hasMedia)

@@ -104,6 +104,30 @@ public sealed partial class VideoPlayerControllerTests
         new(clip.FullPath, clip.Name, clip.Timestamp, clip.Chunks, new CamEvent { Timestamp = eventTimestamp });
 
     [Fact]
+    public async Task NextAsync_WhileClosing_BuildsNextPlaylistButWaitsToReusePlayers()
+    {
+        using var rig = new Rig(chunkCount: 1);
+        using var next = TestClipFiles.Create(1);
+        await rig.OpenAsync(rig.Clip, next.Clip);
+        rig.Front.CloseGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        rig.FakeBuilder.BuildStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var change = rig.Controller.NextAsync();
+        try
+        {
+            await rig.FakeBuilder.BuildStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            rig.Back.OpenedPaths.Count.ShouldBe(1);
+        }
+        finally
+        {
+            rig.Front.CloseGate.SetResult();
+            await change;
+            await rig.Controller.WhenIdleAsync();
+        }
+
+        rig.Back.OpenedPaths.Count.ShouldBe(2);
+    }
+
+    [Fact]
     public async Task SelectingClip_WithFourCameras_OpensAndPlaysEveryCamera()
     {
         using var rig = new Rig(chunkCount: 1);

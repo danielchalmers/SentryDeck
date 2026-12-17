@@ -95,8 +95,11 @@ internal sealed class FakeClipMediaSourceBuilder : IClipMediaSourceBuilder
         }
     }
 
+    public TaskCompletionSource BuildStarted { get; set; }
+
     public ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices = null)
     {
+        BuildStarted?.TrySetResult();
         // Snapshot the set before recording: the controller passes (and later mutates) its live exclusion set, so recording the reference would retroactively rewrite earlier entries.
         var exclusionsSnapshot = excludedChunkIndices is null ? new HashSet<int>() : new HashSet<int>(excludedChunkIndices);
 

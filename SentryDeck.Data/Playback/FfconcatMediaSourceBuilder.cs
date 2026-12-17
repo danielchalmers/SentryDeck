@@ -24,11 +24,26 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
     /// </summary>
     internal string PlaylistDirectory { get; init; } = DefaultPlaylistDirectory;
 
-    public ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices = null)
+    public ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices = null) =>
+        Build(clip, excludedChunkIndices, CancellationToken.None);
+
+    public ClipMediaSource Build(CamClip clip, IReadOnlySet<int> excludedChunkIndices, CancellationToken token)
     {
         ArgumentNullException.ThrowIfNull(clip);
 
+        token.ThrowIfCancellationRequested();
         Directory.CreateDirectory(PlaylistDirectory);
+
+        // A fallback reference camera can send the same files through both passes.
+        // Keep failures local to this build so recovery always retries them.
+        var probes = new Dictionary<string, TimeSpan?>();
+        TimeSpan? Probe(string path)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!probes.TryGetValue(path, out var value))
+                probes[path] = value = Mp4DurationReader.TryReadChunkDuration(path);
+            return value;
+        }
 
         // Keep one clock for the whole clip.
         // Switching clocks per chunk would shift later footage onto an earlier camera's gap.
@@ -45,7 +60,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
             foreach (var index in candidates)
             {
                 if (clip.Chunks[index].Files.TryGetValue(camera, out var file)
-                    && Mp4DurationReader.TryReadChunkDuration(file.FullPath) is { } chunkDuration)
+                    && Probe(file.FullPath) is { } chunkDuration)
                 {
                     indices.Add(index);
                     durations.Add(chunkDuration);
@@ -103,7 +118,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
                 }
 
                 // An unreadable side file is treated exactly like a missing one: this camera's playlist truncates here.
-                if (camera != referenceCamera && !IsProbeable(file.FullPath))
+                if (camera != referenceCamera && Probe(file.FullPath) is null)
                 {
                     Log.Warning(
                         "Side camera file has no readable duration (likely corrupt/truncated); truncating that camera's playlist. Camera={Camera}; File={File}",
@@ -127,7 +142,7 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
             playlistPaths[camera] = playlistPath;
 
             // Every entry but the last starts on the shared timeline, so only the last file's own length decides where this camera's footage runs out.
-            var lastFileDuration = Mp4DurationReader.TryReadDuration(entries[^1].FilePath) ?? entries[^1].Duration;
+            var lastFileDuration = probes[entries[^1].FilePath].Value;
             cameraDurations[camera] = chunkStarts[entries.Count - 1] + lastFileDuration;
         }
 
@@ -141,11 +156,6 @@ public partial class FfconcatMediaSourceBuilder : IClipMediaSourceBuilder
         DateTime? clipStartTimestamp = clip.Chunks.Count > 0 ? clip.Chunks[0].Timestamp : null;
 
         return new ClipMediaSource(duration, chunkStarts, playlistPaths, autoExcludedIndices, chunkTimestamps, chunkDurations, clipStartTimestamp, cameraDurations, referenceCamera);
-    }
-
-    private static bool IsProbeable(string path)
-    {
-        return Mp4DurationReader.TryReadChunkDuration(path) is not null;
     }
 
     private static void WritePlaylist(string path, IReadOnlyList<(string FilePath, TimeSpan Duration)> entries)
