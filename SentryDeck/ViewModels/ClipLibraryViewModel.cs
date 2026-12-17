@@ -195,7 +195,15 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
             // A notice over an empty library stays until a scan finds clips: dismissing it would only uncover "Select a clip to begin" beside an empty list.
             // It covers only the video area, so the sidebar can still pick a folder or rescan.
-            if (!result.HadRoots)
+            if (!result.HadRoots && _rememberedFolders.IsValueCreated && _rememberedFolders.Value.Count > 0)
+            {
+                _error.Show(
+                    "Folder unavailable",
+                    $"Reconnect the drive and rescan, or select another folder.\n\n{string.Join("\n", _rememberedFolders.Value)}",
+                    canDismiss: false,
+                    isEmptyState: true);
+            }
+            else if (!result.HadRoots)
             {
                 _error.Show(
                     "No dashcam footage yet",

@@ -826,6 +826,25 @@ public sealed partial class MainWindowViewModelTests
     }
 
     [Fact]
+    public async Task Reload_OnlyRememberedFolderIsOffline_OffersRecoveryAndFindsItOnRescan()
+    {
+        using var temp = new TempDirectory();
+        var folder = Path.Combine(temp.Path, "TeslaCam");
+        var settings = new SettingsStore(Path.Combine(temp.Path, "settings.json"));
+        settings.SavePickedFolders([folder]);
+        var (vm, scanned) = Launch(settings);
+
+        await vm.Library.ReloadAsync();
+
+        vm.Error.Title.ShouldBe("Folder unavailable");
+        vm.Error.Details.ShouldContain(folder);
+        Directory.CreateDirectory(folder);
+        await vm.Library.ReloadAsync();
+        scanned.ShouldBe([folder]);
+        vm.Error.IsVisible.ShouldBeFalse();
+    }
+
+    [Fact]
     public async Task Reload_NoRememberedFolderIsThere_FindsDrivesAsBefore()
     {
         using var settingsFolder = new TempDirectory();
