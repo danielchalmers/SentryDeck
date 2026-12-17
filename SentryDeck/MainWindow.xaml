@@ -562,6 +562,7 @@
                 The header doesn't name the Recycle Bin because a drive that can't recycle the clip deletes it permanently; the confirmation says which one happens.
             -->
             <MenuItem Header="Delete clip…"
+                      InputGestureText="Del"
                       Command="{Binding PlacementTarget.Tag.Library.DeleteClipCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                       CommandParameter="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                 <MenuItem.Icon>
@@ -1690,7 +1691,7 @@
                                     AutomationProperties.Name="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause|Play'}"
                                     IsEnabled="{Binding Playback.CanPlayPause}"
                                     Style="{StaticResource AccentButtonStyle}"
-                                    ToolTip="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause (Space)|Play (Space)'}" />
+                                    ToolTip="{Binding Playback.IsPlaying, Converter={local:BoolToTextConverter}, ConverterParameter='Pause (Space or K)|Play (Space or K)'}" />
 
                             <Button Command="{Binding Playback.StepFrameForwardCommand}"
                                     Margin="0,0,10,0"
@@ -2024,7 +2025,7 @@
                                 <StackPanel Margin="0,0,0,8"
                                             Orientation="Horizontal">
                                     <Border Style="{StaticResource Keycap}">
-                                        <TextBlock Text="Space" Style="{StaticResource KeycapText}" />
+                                        <TextBlock Text="Space / K" Style="{StaticResource KeycapText}" />
                                     </Border>
                                     <TextBlock Text="Play / pause" Style="{StaticResource AboutShortcutLabel}" />
                                 </StackPanel>
@@ -2034,6 +2035,20 @@
                                         <TextBlock Text="&#x2190; / &#x2192;" Style="{StaticResource KeycapText}" />
                                     </Border>
                                     <TextBlock Text="Seek 5 seconds" Style="{StaticResource AboutShortcutLabel}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,8"
+                                            Orientation="Horizontal">
+                                    <Border Style="{StaticResource Keycap}">
+                                        <TextBlock Text="J / L" Style="{StaticResource KeycapText}" />
+                                    </Border>
+                                    <TextBlock Text="Seek 10 seconds" Style="{StaticResource AboutShortcutLabel}" />
+                                </StackPanel>
+                                <StackPanel Margin="0,0,0,8"
+                                            Orientation="Horizontal">
+                                    <Border Style="{StaticResource Keycap}">
+                                        <TextBlock Text="Delete" Style="{StaticResource KeycapText}" />
+                                    </Border>
+                                    <TextBlock Text="Delete the selected clip after confirmation" Style="{StaticResource AboutShortcutLabel}" />
                                 </StackPanel>
                                 <StackPanel Margin="0,0,0,8"
                                             Orientation="Horizontal">

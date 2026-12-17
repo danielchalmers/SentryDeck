@@ -335,6 +335,11 @@ public partial class MainWindowViewModel : ObservableObject
                 return Run(() => Cameras.SelectCameraViewCommand.Execute(numberedOption.ViewId));
             }
 
+            if (key == Key.Delete && Library.ListSelection is { } clip && Library.DeleteClipCommand.CanExecute(clip))
+            {
+                return () => Library.DeleteClipCommand.ExecuteAsync(clip);
+            }
+
             if (key == Key.E && Playback.CanJumpToEvent)
             {
                 return () => Playback.JumpToEventCommand.ExecuteAsync(null);
@@ -383,6 +388,9 @@ public partial class MainWindowViewModel : ObservableObject
 
         return key switch
         {
+            Key.J when modifiers == ModifierKeys.None && Playback.CanSeek => () => Playback.SeekRelativeAsync(TimeSpan.FromSeconds(-10)),
+            Key.L when modifiers == ModifierKeys.None && Playback.CanSeek => () => Playback.SeekRelativeAsync(TimeSpan.FromSeconds(10)),
+            Key.K when modifiers == ModifierKeys.None => Playback.TogglePlayPauseAsync,
             Key.Space => Playback.TogglePlayPauseAsync,
             Key.OemComma when modifiers == ModifierKeys.None && Playback.CanSeek => () => Playback.StepFrameAsync(forward: false),
             Key.OemPeriod when modifiers == ModifierKeys.None && Playback.CanSeek => () => Playback.StepFrameAsync(forward: true),
