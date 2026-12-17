@@ -681,9 +681,11 @@
                          ItemsSource="{Binding Source={StaticResource GroupedClips}}"
                          PreviewMouseLeftButtonUp="ClipListBox_PreviewMouseLeftButtonUp"
                          PreviewMouseRightButtonDown="ClipListBox_PreviewMouseRightButtonDown"
+                         ScrollViewer.CanContentScroll="True"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          SelectedItem="{Binding Library.ListSelection, Mode=TwoWay}"
                          VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                         VirtualizingPanel.ScrollUnit="Pixel"
                          VirtualizingPanel.VirtualizationMode="Recycling">
                     <ListBox.GroupStyle>
                         <GroupStyle>
@@ -820,9 +822,8 @@
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                        <Image x:Name="ThumbnailImage"
-                                               Source="{Binding ThumbnailPath, Converter={local:ThumbnailConverter}}"
-                                               Stretch="UniformToFill" />
+                                        <local:ClipThumbnail x:Name="ThumbnailImage"
+                                                             Stretch="UniformToFill" />
                                         <Border Margin="0,0,4,4"
                                                 Padding="4,1"
                                                 HorizontalAlignment="Right"

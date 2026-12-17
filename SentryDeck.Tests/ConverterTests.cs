@@ -212,45 +212,45 @@ public sealed class ConverterTests
     }
 
     [Fact]
-    public void ThumbnailConverter_MissingThumbnail_YieldsNoImage()
+    public async Task LoadAsync_MissingThumbnail_YieldsNoImage()
     {
-        var converter = new ThumbnailConverter();
+        var cache = new ThumbnailCache();
+        (await cache.LoadAsync(null, default)).ShouldBeNull();
+        (await cache.LoadAsync(string.Empty, default)).ShouldBeNull();
+        (await cache.LoadAsync(MissingThumbnailPath(), default)).ShouldBeNull();
+    }
 
-        converter.Convert(null, typeof(ImageSource), null, null).ShouldBeNull();
-        converter.Convert(string.Empty, typeof(ImageSource), null, null).ShouldBeNull();
-        converter.Convert(MissingThumbnailPath(), typeof(ImageSource), null, null).ShouldBeNull();
+    [Theory]
+    [InlineData("")]
+    [InlineData("not a png")]
+    public async Task LoadAsync_IncompleteThumbnail_YieldsNoImage(string contents)
+    {
+        using var thumbnail = new TempFile(System.Text.Encoding.UTF8.GetBytes(contents), ".png");
+        (await new ThumbnailCache().LoadAsync(thumbnail.Path, default)).ShouldBeNull();
     }
 
     [Fact]
-    public void ThumbnailConverter_UndecodableThumbnail_YieldsNoImage()
-    {
-        // Tesla writes thumb.png as it records, so a half-written or truncated one is normal.
-        // It has to land on the same "no thumbnail" path as a missing file instead of throwing out of a binding while the list scrolls.
-        using var thumbnail = new TempFile("not a png"u8.ToArray(), ".png");
-
-        new ThumbnailConverter().Convert(thumbnail.Path, typeof(ImageSource), null, null).ShouldBeNull();
-    }
-
-    [Fact]
-    public void ThumbnailConverter_ZeroByteThumbnail_YieldsNoImage()
-    {
-        // The card's missing-thumbnail glyph follows this null image, so an empty file must not decode to an empty bitmap that hides the glyph.
-        using var thumbnail = new TempFile([], ".png");
-
-        new ThumbnailConverter().Convert(thumbnail.Path, typeof(ImageSource), null, null).ShouldBeNull();
-    }
-
-    [Fact]
-    public void ThumbnailConverter_ValidThumbnail_YieldsADecodedImageAndReleasesTheFile()
+    public async Task LoadAsync_ValidThumbnail_ReusesFrozenImageUntilRescanAndReleasesFile()
     {
         using var thumbnail = new TempFile(BuildPng(width: 384, height: 288), ".png");
+        var cache = new ThumbnailCache();
+        var path = thumbnail.Path;
+        var image = await cache.LoadAsync(path, default);
 
-        var image = new ThumbnailConverter().Convert(thumbnail.Path, typeof(ImageSource), null, null).ShouldBeOfType<BitmapImage>();
-
-        // Decoded straight to list size, and fully read up front: the file must not stay locked, or deleting the clip's folder fails.
         image.PixelWidth.ShouldBe(192);
         image.IsFrozen.ShouldBeTrue();
-        using var exclusive = new FileStream(thumbnail.Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        (await cache.LoadAsync(path, default)).ShouldBeSameAs(image);
+        File.WriteAllBytes(path, []);
+        (await cache.LoadAsync(new string(path.AsSpan()), default)).ShouldBeNull();
+        using var exclusive = new FileStream(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+    }
+
+    [Fact]
+    public async Task LoadAsync_RecycledBeforeDecode_CancelsRequest()
+    {
+        using var thumbnail = new TempFile(BuildPng(width: 384, height: 288), ".png");
+        await Should.ThrowAsync<OperationCanceledException>(() =>
+            new ThumbnailCache().LoadAsync(thumbnail.Path, new CancellationToken(true)));
     }
 
     [Fact]
