@@ -199,6 +199,19 @@ public sealed partial class MainWindowViewModelTests
     [InlineData("October 30, 2025", "Oct30")]
     [InlineData("October 30 honk", "Oct30")]
     [InlineData("October 2025", "Oct30,Oct4")]
+    [InlineData("may 2", "May2")]
+    [InlineData("may 2nd", "May2")]
+    [InlineData("May 02", "May2")]
+    [InlineData("5/2", "May2")]
+    [InlineData("05/02", "May2")]
+    [InlineData("5/02 honk", "May2")]
+    [InlineData("05/2 2025", "May2")]
+    [InlineData("05/02/2025", "May2")]
+    [InlineData("2nd May", "May2")]
+    [InlineData("May 2ND, 2025 honk", "May2")]
+    [InlineData("May 21st", "May21")]
+    [InlineData("oct 3rd", "Oct3")]
+    [InlineData("Oct 4th", "Oct4")]
     public async Task FilteredClips_AMonthAndDay_FindsOnlyThatDay(string query, string expected)
     {
         // Pinned to US English so the month names read as they do on screen there.
@@ -206,9 +219,12 @@ public sealed partial class MainWindowViewModelTests
         CultureInfo.CurrentCulture = new CultureInfo("en-US");
         try
         {
-            // Other days that month whose times have a 30 in them.
+            // May 2 must exclude May 21, and Oct 3 must exclude Oct 30.
             var clips = new Dictionary<string, CamClip>
             {
+                ["May2"] = SavedClip(@"D:\", new DateTime(2025, 5, 2), "user_interaction_honk"),
+                ["May21"] = SavedClip(@"D:\", new DateTime(2025, 5, 21), "user_interaction_honk"),
+                ["Oct3"] = SavedClip(@"D:\", new DateTime(2024, 10, 3), "user_interaction_honk"),
                 ["Oct30"] = SavedClip(@"D:\", new DateTime(2025, 10, 30, 20, 57, 0), "user_interaction_honk"),
                 ["Oct4"] = SavedClip(@"D:\", new DateTime(2025, 10, 4, 17, 30, 0), "user_interaction_honk"),
                 ["Oct16"] = SavedClip(@"D:\", new DateTime(2024, 10, 16, 11, 30, 0), "user_interaction_honk"),

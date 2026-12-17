@@ -21,7 +21,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     private readonly Dictionary<CamClip, string[]> _searchFields = new(ReferenceEqualityComparer.Instance);
     private IReadOnlyList<CamClip> _filteredClips;
     private string _query;
-    private string[] _terms = [];
+    private (string Text, int Month, int Day)[] _terms = [];
     private readonly Func<string, IReadOnlyList<CamClip>> _clipLoader;
     private readonly PlaybackViewModel _playback;
     private readonly ErrorOverlayViewModel _error;
@@ -307,12 +307,22 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             return true;
         }
 
-        if (!_searchFields.TryGetValue(clip, out var fields))
-            _searchFields[clip] = fields = SearchableText(clip);
-
-        foreach (var term in _terms)
+        string[] fields = null;
+        foreach (var (text, month, day) in _terms)
         {
-            if (!ContainsTerm(fields, term))
+            if (month != 0)
+            {
+                var calendar = CultureInfo.CurrentCulture.DateTimeFormat.Calendar;
+                if (calendar.GetMonth(clip.Timestamp) != month || calendar.GetDayOfMonth(clip.Timestamp) != day)
+                    return false;
+
+                continue;
+            }
+
+            if (fields is null && !_searchFields.TryGetValue(clip, out fields))
+                _searchFields[clip] = fields = SearchableText(clip);
+
+            if (!ContainsTerm(fields, text))
                 return false;
         }
 
@@ -330,44 +340,52 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         return false;
     }
 
-    /// <summary>
-    /// The parts of a search that must each match some part of the clip: its words, except that a day typed after a month stays with it, as in "October 30".
-    /// On its own, the "30" of "October 30" also matched the minutes of a time like "5:30 PM", which listed every other day that month with such a time.
-    /// The list always shows the month before the day ("Oct 30", "October 30, 2025"), so the pair is matched as the list writes it.
-    /// </summary>
-    private static IEnumerable<string> SearchTerms(string query)
+    // Match dates as a pair so "May 2" cannot match May 21 or a 2 in the time.
+    private static IEnumerable<(string Text, int Month, int Day)> SearchTerms(string query)
     {
         var words = query.Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
         for (var index = 0; index < words.Length; index++)
         {
-            if (index + 1 < words.Length && IsMonthName(words[index]) && IsDayOfMonth(words[index + 1]))
+            if (words[index].Split('/') is [{ Length: 1 or 2 } m, { Length: 1 or 2 } d] &&
+                int.TryParse(m, NumberStyles.None, CultureInfo.InvariantCulture, out var month) && month is >= 1 and <= 12 &&
+                int.TryParse(d, NumberStyles.None, CultureInfo.InvariantCulture, out var day) && day is >= 1 and <= 31)
             {
-                yield return $"{words[index]} {words[index + 1]}";
+                yield return (null, month, day);
+            }
+            else if (index + 1 < words.Length &&
+                (TryMonthDay(words[index], words[index + 1], out month, out day) ||
+                 TryMonthDay(words[index + 1], words[index], out month, out day)))
+            {
+                yield return (null, month, day);
                 index++;
             }
             else
             {
-                yield return words[index];
+                yield return (words[index], 0, 0);
             }
         }
     }
 
-    // Compared with the names the list writes dates with, which some cultures inflect next to a day number.
-    private static bool IsMonthName(string word)
+    private static bool TryMonthDay(string monthName, string dayText, out int month, out int day)
     {
-        var format = CultureInfo.CurrentCulture.DateTimeFormat;
-        return format.MonthNames
-            .Concat(format.AbbreviatedMonthNames)
-            .Concat(format.MonthGenitiveNames)
-            .Concat(format.AbbreviatedMonthGenitiveNames)
-            .Any(name => name.Length > 0 && string.Equals(name, word, StringComparison.CurrentCultureIgnoreCase));
-    }
+        month = day = 0;
+        var digits = dayText.TrimEnd(',', '.');
+        if (digits.Length is 3 or 4 && digits[^2..].ToLowerInvariant() is "st" or "nd" or "rd" or "th")
+            digits = digits[..^2];
 
-    // A year such as the 2025 of "October 2025" isn't a day, so that search still finds the whole month.
-    private static bool IsDayOfMonth(string word)
-    {
-        var digits = word.TrimEnd(',', '.');
-        return digits.Length is 1 or 2 && digits.All(char.IsAsciiDigit);
+        if (digits.Length is not (1 or 2) || !int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out day) || day is < 1 or > 31)
+            return false;
+
+        // Some cultures inflect month names next to a day number.
+        var format = CultureInfo.CurrentCulture.DateTimeFormat;
+        foreach (var names in new[] { format.MonthNames, format.AbbreviatedMonthNames, format.MonthGenitiveNames, format.AbbreviatedMonthGenitiveNames })
+        {
+            month = Array.FindIndex(names, name => string.Equals(name, monthName, StringComparison.CurrentCultureIgnoreCase)) + 1;
+            if (month != 0)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>
