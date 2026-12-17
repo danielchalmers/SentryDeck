@@ -1,0 +1,128 @@
+<UserControl x:Class="SentryDeck.ClipFilterButton"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:SentryDeck">
+    <UserControl.Resources>
+        <Style x:Key="FilterHeading"
+               TargetType="TextBlock"
+               BasedOn="{StaticResource AppBodyStrong}">
+            <Setter Property="Margin" Value="0,16,0,6" />
+        </Style>
+        <DataTemplate x:Key="Option">
+            <CheckBox Margin="0,1"
+                      AutomationProperties.Name="{Binding Label}"
+                      IsChecked="{Binding IsSelected}">
+                <TextBlock Text="{Binding Label}"
+                           TextTrimming="CharacterEllipsis"
+                           ToolTip="{Binding Label}" />
+            </CheckBox>
+        </DataTemplate>
+        <Style x:Key="Choices" TargetType="ItemsControl">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="ItemTemplate" Value="{StaticResource Option}" />
+            <Setter Property="ItemsPanel">
+                <Setter.Value>
+                    <ItemsPanelTemplate>
+                        <UniformGrid Columns="2" />
+                    </ItemsPanelTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </UserControl.Resources>
+    <Grid>
+        <Button x:Name="OpenButton"
+                AutomationProperties.Name="Filter clips"
+                AutomationProperties.ItemStatus="{Binding Filters.IsActive, Converter={local:BoolToTextConverter}, ConverterParameter='Filters active|No filters'}"
+                Click="OpenFilters"
+                Style="{StaticResource SubtleIconButton}"
+                ToolTip="Filter clips">
+            <Grid>
+                <TextBlock Text="&#xE71C;" Style="{StaticResource AppGlyph}" />
+                <Border Width="8"
+                        Height="8"
+                        Margin="0,-3,-3,0"
+                        HorizontalAlignment="Right"
+                        VerticalAlignment="Top"
+                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                        CornerRadius="4"
+                        Visibility="{Binding Filters.IsActive, Converter={local:BoolToVisibilityConverter}}" />
+            </Grid>
+        </Button>
+        <Popup x:Name="Flyout"
+               AllowsTransparency="True"
+               Closed="OnClosed"
+               Opened="OnOpened"
+               Placement="Bottom"
+               StaysOpen="False"
+               VerticalOffset="6">
+            <Border Width="352"
+                    Padding="18,14,18,16"
+                    Background="{DynamicResource SolidBackgroundFillColorBaseBrush}"
+                    BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
+                    BorderThickness="1"
+                    CornerRadius="8"
+                    KeyboardNavigation.TabNavigation="Cycle"
+                    PreviewKeyDown="OnFlyoutKeyDown">
+                <StackPanel>
+                    <DockPanel>
+                        <Button Content="Clear filters"
+                                Command="{Binding Filters.ClearCommand}"
+                                DockPanel.Dock="Right"
+                                IsEnabled="{Binding Filters.IsActive}"
+                                Style="{StaticResource SubtleIconButton}" />
+                        <TextBlock Text="Filters"
+                                   VerticalAlignment="Center"
+                                   Style="{StaticResource AppSubtitle}" />
+                    </DockPanel>
+                    <ScrollViewer MaxHeight="478"
+                                  Focusable="False"
+                                  VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="Event type" Style="{StaticResource FilterHeading}" />
+                            <ItemsControl x:Name="EventOptions"
+                                          ItemsSource="{Binding Filters.Events}"
+                                          Style="{StaticResource Choices}" />
+                            <TextBlock Text="Date range" Style="{StaticResource FilterHeading}" />
+                            <UniformGrid Columns="2">
+                                <StackPanel Margin="0,0,4,0">
+                                    <TextBlock Text="From" Margin="0,0,0,4" Style="{StaticResource AppCaption}" />
+                                    <DatePicker x:Name="FromDate"
+                                                AutomationProperties.Name="From"
+                                                CalendarClosed="CalendarClosed"
+                                                CalendarOpened="CalendarOpened"
+                                                SelectedDate="{Binding Filters.From}" />
+                                </StackPanel>
+                                <StackPanel Margin="4,0,0,0">
+                                    <TextBlock Text="Through" Margin="0,0,0,4" Style="{StaticResource AppCaption}" />
+                                    <DatePicker x:Name="ThroughDate"
+                                                AutomationProperties.Name="Through"
+                                                CalendarClosed="CalendarClosed"
+                                                CalendarOpened="CalendarOpened"
+                                                SelectedDate="{Binding Filters.Through}" />
+                                </StackPanel>
+                            </UniformGrid>
+                            <TextBlock Text="TeslaCam folder" Style="{StaticResource FilterHeading}" />
+                            <ItemsControl ItemsSource="{Binding Filters.Folders}" Style="{StaticResource Choices}" />
+                            <StackPanel Visibility="{Binding Filters.ShowLocations, Converter={local:BoolToVisibilityConverter}}">
+                                <TextBlock Text="Location" Style="{StaticResource FilterHeading}" />
+                                <ItemsControl Focusable="False"
+                                              ItemTemplate="{StaticResource Option}"
+                                              ItemsSource="{Binding Filters.Locations}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+                    <DockPanel Margin="0,16,0,0">
+                        <Button Content="Done"
+                                MinWidth="86"
+                                Click="Done"
+                                DockPanel.Dock="Right"
+                                Style="{StaticResource AccentButtonStyle}" />
+                        <TextBlock Text="{Binding ResultCountText}"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    </DockPanel>
+                </StackPanel>
+            </Border>
+        </Popup>
+    </Grid>
+</UserControl>
