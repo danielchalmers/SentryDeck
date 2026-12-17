@@ -173,10 +173,10 @@ public sealed partial class VideoPlayerControllerTests
     }
 
     [Fact]
-    public async Task SelectingClip_WhenAllFilesAreEncrypted_ExplainsTheEncryptionToggle()
+    public async Task SelectingClip_WhenAllFilesAreEncrypted_ExplainsHowToDecryptTheClip()
     {
         // A drive written by Tesla software 2026.20+ with "Encrypt Dashcam Recordings" on: every file exists but none is a playable MP4.
-        // The real builder probes and excludes every chunk, and the error must point at the encryption toggle, not claim missing footage.
+        // The real builder excludes every chunk, but the user can still recover this recording in the car.
         using var playlists = new TestPlaylistDirectory();
         using var rig = new Rig(chunkCount: 2, builder: playlists.CreateBuilder());
         foreach (var file in rig.Clip.Chunks.SelectMany(chunk => chunk.Files.Values))
@@ -186,7 +186,8 @@ public sealed partial class VideoPlayerControllerTests
 
         await rig.OpenAsync();
 
-        rig.Controller.ErrorMessage.ShouldBe(VideoPlayerController.EncryptedClipMessage);
+        rig.Controller.ErrorMessage.ShouldContain("padlock");
+        rig.Controller.ErrorMessage.ShouldContain("dashcam.tesla.com");
         rig.Controller.IsPlaying.ShouldBeFalse();
         rig.Front.OpenedPaths.ShouldBeEmpty();
     }

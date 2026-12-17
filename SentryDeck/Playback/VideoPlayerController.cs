@@ -27,10 +27,9 @@ public sealed partial class VideoPlayerController : ObservableObject, IDisposabl
 
     /// <summary>
     /// Shown when a clip's files carry Tesla's 2026.20+ dashcam encryption instead of plain MP4s.
-    /// The keys live behind the owner's Tesla account, so pointing at the in-car toggle and Tesla's own viewer is the most useful thing the app can do.
     /// </summary>
     internal const string EncryptedClipMessage =
-        "This clip appears to be encrypted by the vehicle (Tesla software 2026.20 and later encrypts dashcam recordings by default). To record playable clips, turn off Controls > Safety > Encrypt Dashcam Recordings. Already-encrypted clips can be viewed at dashcam.tesla.com.";
+        "This clip appears to be encrypted. To play it here, put the USB drive back in the vehicle that recorded it. In Park, open Dashcam, select the clip and tap the padlock to decrypt it. Reconnect the drive to this PC and rescan the folder. You can also view the clip at dashcam.tesla.com.";
 
     /// <summary>
     /// How far before a clip's event moment a freshly opened clip starts playing, so the approach to the incident is visible instead of dropping the viewer straight onto the trigger frame.
