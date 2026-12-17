@@ -69,7 +69,7 @@ public static class ClipDisplay
     /// </summary>
     public static string ReasonLabel(CamEvent camEvent) => LabelFor(ReasonKey(camEvent));
 
-    private static string LabelFor(string reasonKey) => reasonKey switch
+    internal static string LabelFor(string reasonKey) => reasonKey switch
     {
         ReasonSentry => "Sentry",
         ReasonHonk => "Honk",

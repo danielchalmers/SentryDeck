@@ -52,6 +52,9 @@ public partial record class CamClip
     /// </summary>
     public CamSourceFolder SourceFolder { get; private init; }
 
+    /// <summary>The folder containing the recordings, excluding individual event timestamps.</summary>
+    public string SourceDirectory { get; }
+
     public CamClip(string path, string name, DateTime timestamp, IEnumerable<CamChunk> chunks, CamEvent camEvent)
         : this(path, name, timestamp, chunks.ToList(), camEvent)
     {
@@ -67,7 +70,8 @@ public partial record class CamClip
         Event = camEvent;
         ThumbnailPath = Path.Combine(FullPath, "thumb.png");
         EstimatedDuration = new ClipTimeline(Chunks).Duration;
-        SourceFolder = SourceFolderOf(FullPath);
+        SourceDirectory = SourceDirectoryOf(FullPath);
+        SourceFolder = SourceFolderNamed(Path.GetFileName(SourceDirectory));
     }
 
     /// <summary>
@@ -157,11 +161,17 @@ public partial record class CamClip
     /// <summary>
     /// Tesla keeps RecentClips chunks loose in the folder itself but puts each saved or Sentry event in its own subfolder, so the clip folder's name is checked before its parent's.
     /// </summary>
-    private static CamSourceFolder SourceFolderOf(string fullPath)
+    private static string SourceDirectoryOf(string fullPath)
     {
         var folder = Path.TrimEndingDirectorySeparator(fullPath);
-        var own = SourceFolderNamed(Path.GetFileName(folder));
-        return own != CamSourceFolder.Other ? own : SourceFolderNamed(Path.GetFileName(Path.GetDirectoryName(folder)));
+        var name = Path.GetFileName(folder);
+        if (SourceFolderNamed(name) != CamSourceFolder.Other || Path.GetDirectoryName(folder) is not { } parent)
+            return folder;
+
+        // Backups can keep the timestamped events but rename the containing folder.
+        return SourceFolderNamed(Path.GetFileName(parent)) != CamSourceFolder.Other || FolderNameRegex().IsMatch(name)
+            ? parent
+            : folder;
     }
 
     // Case-insensitive because copies made on other systems or by other tools don't always keep Tesla's capitalization.

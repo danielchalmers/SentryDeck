@@ -79,9 +79,18 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             Interval = TimeSpan.FromMilliseconds(65),
         };
         _filterDebounceTimer.Tick += OnFilterDebounceTick;
+        Filters.Changed += () =>
+        {
+            OnPropertyChanged(nameof(HasSearch));
+            _filterDebounceTimer.Stop();
+            _filteredClips = null;
+            ApplyFilter();
+        };
     }
 
-    public IReadOnlyList<CamClip> FilteredClips => _filteredClips ??= string.IsNullOrEmpty(_query)
+    public ClipFiltersViewModel Filters { get; } = new();
+
+    public IReadOnlyList<CamClip> FilteredClips => _filteredClips ??= !Filters.IsActive && string.IsNullOrEmpty(_query)
         ? _allClips.ToArray()
         : _allClips.Where(MatchesFilter).ToList();
 
@@ -90,6 +99,8 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
 
     /// <summary>Number of clips currently shown.</summary>
     public int ClipCount => FilteredClips.Count;
+
+    public string ResultCountText => ClipCount == 1 ? "1 clip" : $"{ClipCount:N0} clips";
 
     /// <summary>
     /// Signals a new library or a different set of matches so the view can reveal the selected clip or the first result.
@@ -100,9 +111,11 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     /// <summary>True when the search box has text (drives the clear button).</summary>
     public bool HasFilterText => !string.IsNullOrEmpty(FilterText);
 
+    public bool HasSearch => HasFilterText || Filters.IsActive;
+
     // FilteredClips/ClipCount are refreshed on a short debounce (see OnFilterTextChanged) rather than per keystroke; HasFilterText stays immediate so the search box's clear affordance is responsive.
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasFilterText))]
+    [NotifyPropertyChangedFor(nameof(HasFilterText), nameof(HasSearch))]
     private string _filterText = string.Empty;
 
     [ObservableProperty]
@@ -205,6 +218,8 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             initializePlayer?.Invoke();
             var result = await scan;
             _scannedRoots = result.Roots;
+            Filters.SetFolders(result.Clips);
+            OnPropertyChanged(nameof(HasSearch));
 
             // Use the current selection after the scan, since the viewer may have moved on while the disk was busy.
             var place = refresh ? _playback.CurrentPlace : null;
@@ -287,6 +302,7 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
         _rows.ReplaceWith(FilteredClips);
         OnPropertyChanged(nameof(FilteredClips));
         OnPropertyChanged(nameof(ClipCount));
+        OnPropertyChanged(nameof(ResultCountText));
     }
 
     public void Shutdown() => _filterDebounceTimer.Stop();
@@ -307,6 +323,9 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
     // Each word of the search can match a different part of the clip, so "hutto honk" finds the honks in Hutto and a stray space doesn't empty the list.
     private bool MatchesFilter(CamClip clip)
     {
+        if (!Filters.Matches(clip))
+            return false;
+
         var query = _query;
         if (string.IsNullOrEmpty(query))
         {
@@ -880,9 +899,23 @@ public sealed partial class ClipLibraryViewModel : ObservableObject
             SelectedClip = null;
         }
 
+        // Removing the last clip in a selected folder can make other folders visible again.
+        if (!_allClips.Any(other => string.Equals(other.SourceDirectory, clip.SourceDirectory, StringComparison.OrdinalIgnoreCase)))
+        {
+            var wasRestricted = Filters.HasFolderSelection;
+            Filters.SetFolders(_allClips);
+            OnPropertyChanged(nameof(HasSearch));
+            if (wasRestricted && !Filters.HasFolderSelection && _allClips.Count > 0)
+            {
+                ApplyFilter();
+                return;
+            }
+        }
+
         _rows.Remove(clip);
         OnPropertyChanged(nameof(FilteredClips));
         OnPropertyChanged(nameof(ClipCount));
+        OnPropertyChanged(nameof(ResultCountText));
 
         if (_allClips.Count == 0)
         {

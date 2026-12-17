@@ -144,6 +144,18 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        // Date entry and checkbox navigation must never control playback or delete a clip.
+        if (FilterButton.IsOpen)
+        {
+            if (!MainWindowViewModel.IsSearchFocusShortcut(e.Key, Keyboard.Modifiers))
+                return;
+
+            FilterButton.Close();
+        }
+
+        if (FilterButton.IsKeyboardFocusWithin && e.Key == Key.Space)
+            return;
+
         // F1 opens the About / Help page (the conventional Help shortcut).
         if (e.Key == Key.F1)
         {
