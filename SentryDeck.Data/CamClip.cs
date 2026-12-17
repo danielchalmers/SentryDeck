@@ -53,11 +53,17 @@ public partial record class CamClip
     public CamSourceFolder SourceFolder { get; private init; }
 
     public CamClip(string path, string name, DateTime timestamp, IEnumerable<CamChunk> chunks, CamEvent camEvent)
+        : this(path, name, timestamp, chunks.ToList(), camEvent)
+    {
+    }
+
+    // Keep the indexed list alive while either the rescanned clip or its open predecessor is in use.
+    private CamClip(string path, string name, DateTime timestamp, IReadOnlyList<CamChunk> chunks, CamEvent camEvent)
     {
         FullPath = Path.GetFullPath(path);
         Name = name;
         Timestamp = timestamp;
-        Chunks = chunks.ToList();
+        Chunks = chunks;
         Event = camEvent;
         ThumbnailPath = Path.Combine(FullPath, "thumb.png");
         EstimatedDuration = new ClipTimeline(Chunks).Duration;
