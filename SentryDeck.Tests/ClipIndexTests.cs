@@ -5,6 +5,45 @@ namespace SentryDeck.Tests;
 public sealed class ClipIndexTests
 {
     [Fact]
+    public void Scan_DuplicateSideCamera_ProbesOnlyWhenItsFileIsNeeded()
+    {
+        using var files = TestClipFiles.Create(1, cameras: [CameraNames.Front, CameraNames.Back]);
+        var original = files.GetPath(0, CameraNames.Back);
+        File.Copy(original, Path.ChangeExtension(original, null) + "-2.mp4");
+        var index = new ClipIndex();
+        var cameras = index.Scan(files.RootPath).Single().Chunks.Single().Files;
+        cameras.Count.ShouldBe(2);
+        cameras.ContainsKey(CameraNames.Back).ShouldBeTrue();
+        cameras.Keys.ShouldContain(CameraNames.Back);
+
+        // Locking the original after the scan only affects the choice if listing cameras left it unresolved.
+        using (File.Open(original, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            cameras.TryGetValue(CameraNames.Back, out var chosen).ShouldBeTrue();
+            chosen.CopyNumber.ShouldBe(2);
+        }
+
+        cameras[CameraNames.Back].CopyNumber.ShouldBe(2);
+        cameras.Values.Single(file => file.Camera == CameraNames.Back).CopyNumber.ShouldBe(2);
+        cameras.Single(pair => pair.Key == CameraNames.Back).Value.CopyNumber.ShouldBe(2);
+        index.Scan(files.RootPath).Single().Chunks.Single().Files[CameraNames.Back].CopyNumber.ShouldBe(0);
+    }
+
+    [Fact]
+    public void Scan_TruncatedFrontWithPlayableCopy_UsesCopyForDuration()
+    {
+        using var files = TestClipFiles.Create(1, cameras: [CameraNames.Front]);
+        var original = files.GetPath(0, CameraNames.Front);
+        File.WriteAllBytes(original, TestMp4.BuildTruncated(keepBytes: 30));
+        File.WriteAllBytes(Path.ChangeExtension(original, null) + "-2.mp4", TestMp4.BuildWithDuration(TimeSpan.FromSeconds(7)));
+
+        var clip = new ClipIndex().Scan(files.RootPath).Single();
+
+        clip.EstimatedDuration.ShouldBe(TimeSpan.FromSeconds(7));
+        clip.Chunks.Single().Files[CameraNames.Front].CopyNumber.ShouldBe(2);
+    }
+
+    [Fact]
     public void Scan_UnchangedRecordings_ReusesGroupsButRefreshesEvents()
     {
         using var files = TestClipFiles.Create(1);
