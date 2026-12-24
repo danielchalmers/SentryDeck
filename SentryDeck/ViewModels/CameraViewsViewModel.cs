@@ -6,7 +6,7 @@ namespace SentryDeck;
 
 /// <summary>
 /// Which camera is enlarged (or the grid), and the selector strip of cameras the current clip recorded.
-/// The view re-parents its Flyleaf hosts whenever <see cref="SelectedCameraView"/> or <see cref="CameraViewOptions"/> changes.
+/// The view positions its Flyleaf hosts whenever <see cref="SelectedCameraView"/> or <see cref="CameraViewOptions"/> changes.
 /// </summary>
 public sealed partial class CameraViewsViewModel : ObservableObject
 {
@@ -76,7 +76,7 @@ public sealed partial class CameraViewsViewModel : ObservableObject
         var playable = playableCameras.ToHashSet();
         var options = BuildCameraViewOptions(clip, playable);
 
-        // Most clips play every camera they recorded; replacing identical tiles would make the view rebuild the strip and re-parent every video host for nothing.
+        // Most clips play every camera they recorded; replacing identical tiles would make the view rebuild the strip and reposition every video host for nothing.
         if (options.Select(option => option.ViewId).SequenceEqual(CameraViewOptions.Select(option => option.ViewId)))
             return;
 

@@ -25,7 +25,7 @@ public partial class MainWindow : Window
 
     // One Flyleaf host per recognized camera, plus the tile slot each camera's mini preview currently renders into (registered by the data-generated tiles as they load).
     private readonly Dictionary<string, FlyleafHost> _cameraHosts;
-    private readonly Dictionary<string, ContentControl> _cameraTileSlots = [];
+    private readonly Dictionary<string, Grid> _cameraTileSlots = [];
 
     private bool _isClosing;
     private bool _isReadyToClose;
@@ -47,7 +47,7 @@ public partial class MainWindow : Window
 
         // A host that has loaded logs through Flyleaf's engine when the window closes, and that engine only starts once FFmpeg is installed, so without FFmpeg every host threw on close.
         // The hosts therefore join the window only when the player that drives them is created (see CreatePlayerController).
-        FlyleafHostPool.Children.Clear();
+        CameraCanvas.Children.Clear();
 
         _viewModel = new MainWindowViewModel(CreatePlayerController);
         _viewModel.SearchBoxFocusRequested += OnSearchBoxFocusRequested;
@@ -57,12 +57,10 @@ public partial class MainWindow : Window
 
         // Clicking a player (incl. the mini previews) switches to that camera.
         // Flyleaf renders each camera into its own native surface, so the click must be caught on the surface, not via a WPF overlay.
-        foreach (var (camera, host) in _cameraHosts)
+        foreach (var host in _cameraHosts.Values)
         {
-            HookCameraClick(host, camera);
+            HookCameraClick(host);
         }
-
-        UpdateCameraHostLayout();
 
         HookSeekGesture(SeekSlider, _viewModel.Playback.BeginSeek, _viewModel.Playback.EndSeekAsync);
         KeepSelectionInView(ClipListBox);
@@ -76,6 +74,10 @@ public partial class MainWindow : Window
     private VideoPlayerController CreatePlayerController()
     {
         _areCameraHostsInWindow = true;
+        foreach (var host in _cameraHosts.Values)
+            CameraCanvas.Children.Add(host);
+
+        CameraCanvas.AttachPreview(CameraViewport, SelectCamera);
         UpdateCameraHostLayout();
 
         return VideoPlayerController.Create([.. _cameraHosts.Select(pair => (pair.Key, pair.Value))]);
@@ -108,6 +110,7 @@ public partial class MainWindow : Window
         }
 
         _isClosing = true;
+        CameraCanvas.CancelTransition();
         IsEnabled = false;
 
         // Let WPF finish this Closing callback before requesting the real close.
@@ -343,9 +346,7 @@ public partial class MainWindow : Window
 
     private void CamerasOnPropertyChanged(object sender, PropertyChangedEventArgs e)
     {
-        // Re-parent the hosts when the enlarged view changes, and when a new clip swaps in a different camera set (the freshly generated tiles also self-register via CameraTileSlot_Loaded, which covers containers that don't exist yet at this moment).
-        if (e.PropertyName is nameof(CameraViewsViewModel.SelectedCameraView)
-            or nameof(CameraViewsViewModel.CameraViewOptions))
+        if (e.PropertyName is nameof(CameraViewsViewModel.CameraViewOptions) or nameof(CameraViewsViewModel.SelectedCameraView))
         {
             UpdateCameraHostLayout();
         }
@@ -413,8 +414,8 @@ public partial class MainWindow : Window
         }
     }
 
-    // The FlyleafHost creates its native Surface window when it loads (and reuses it across reparenting), so subscribe once it exists. handledEventsToo ensures we still see the click if Flyleaf marks it handled, and the HashSet guards against re-subscribing when Loaded fires again on a reparent.
-    private void HookCameraClick(FlyleafHost host, string cameraView)
+    // Flyleaf creates its native surface on load and can mark clicks handled before we see them.
+    private void HookCameraClick(FlyleafHost host)
     {
         host.Loaded += (_, _) =>
         {
@@ -424,13 +425,7 @@ public partial class MainWindow : Window
                     MouseLeftButtonUpEvent,
                     new MouseButtonEventHandler((_, e) =>
                     {
-                        _viewModel.Cameras.SelectCameraViewCommand.Execute(cameraView);
-
-                        // The click moved Win32 focus to the native Flyleaf surface, which never routes keys back into WPF, so every keyboard shortcut would go dead.
-                        // Pull it back onto the video container, a neutral focusable element that consumes no shortcut keys (see its remarks in the XAML).
-                        Activate();
-                        Keyboard.Focus(VideoContainer);
-
+                        SelectCamera(host);
                         e.Handled = true;
                     }),
                     handledEventsToo: true);
@@ -438,10 +433,20 @@ public partial class MainWindow : Window
         };
     }
 
+    private void SelectCamera(FlyleafHost host)
+    {
+        var cameraView = _cameraHosts.First(pair => pair.Value == host).Key;
+        _viewModel.Cameras.SelectCameraViewCommand.Execute(cameraView);
+
+        // A native video or overlay window takes focus on click and doesn't route shortcuts to the main window.
+        Activate();
+        Keyboard.Focus(VideoContainer);
+    }
+
     // Data-generated camera tiles register their preview slots as their containers load (and a stale registration is simply overwritten when a newer container claims the same camera).
     private void CameraTileSlot_Loaded(object sender, RoutedEventArgs e)
     {
-        if (sender is ContentControl slot && slot.DataContext is CameraViewOption { IsCamera: true } option)
+        if (sender is Grid slot && slot.DataContext is CameraViewOption { IsCamera: true } option)
         {
             _cameraTileSlots[option.ViewId] = slot;
             UpdateCameraHostLayout();
@@ -450,32 +455,11 @@ public partial class MainWindow : Window
 
     private void UpdateCameraHostLayout()
     {
-        if (PrimaryCameraHostSlot is null || !_areCameraHostsInWindow)
-            return;
-
-        var placed = new HashSet<FlyleafHost>();
-
-        foreach (var (host, slot) in GetCameraHostLayout(_viewModel.Cameras.SelectedCameraView))
-        {
-            MoveHostToSlot(host, slot);
-            placed.Add(host);
-        }
-
-        // Hosts with no slot in this view (the B-pillars while the classic 2x2 grid is up, any camera the current clip didn't record, and the enlarged camera's own empty tile) wait hidden in the pool so they never linger inside a stale slot.
-        foreach (var host in _cameraHosts.Values)
-        {
-            if (!placed.Contains(host))
-            {
-                MoveHostToPool(host);
-            }
-        }
-
-        // Force a synchronous layout pass so each moved host reaches its final bounds promptly.
-        // Note: a brief flash of the reparented Flyleaf surface at its old size is a known limitation here and is accepted (eliminating it would require not reparenting the hosts at all).
-        UpdateLayout();
+        if (_areCameraHostsInWindow && !_isClosing)
+            CameraCanvas.SetSlots(GetCameraHostLayout(_viewModel.Cameras.SelectedCameraView));
     }
 
-    private IEnumerable<(FlyleafHost Host, ContentControl Slot)> GetCameraHostLayout(string view)
+    private IEnumerable<(FlyleafHost Host, Grid Slot)> GetCameraHostLayout(string view)
     {
         if (view == CameraViewsViewModel.GridCameraView)
         {
@@ -504,42 +488,6 @@ public partial class MainWindow : Window
             {
                 yield return (host, slot);
             }
-        }
-    }
-
-    private void MoveHostToPool(FlyleafHost host)
-    {
-        if (ReferenceEquals(host.Parent, FlyleafHostPool))
-            return;
-
-        RemoveHostFromParent(host);
-        FlyleafHostPool.Children.Add(host);
-    }
-
-    private static void MoveHostToSlot(FlyleafHost host, ContentControl slot)
-    {
-        if (ReferenceEquals(slot.Content, host))
-            return;
-
-        RemoveHostFromParent(host);
-        slot.Content = host;
-    }
-
-    private static void RemoveHostFromParent(FlyleafHost host)
-    {
-        switch (host.Parent)
-        {
-            case ContentControl contentControl when ReferenceEquals(contentControl.Content, host):
-                contentControl.Content = null;
-                break;
-
-            case Panel panel:
-                panel.Children.Remove(host);
-                break;
-
-            case Decorator decorator when ReferenceEquals(decorator.Child, host):
-                decorator.Child = null;
-                break;
         }
     }
 
