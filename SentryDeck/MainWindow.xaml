@@ -1059,18 +1059,19 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
 
-                    <Grid x:Name="FlyleafHostPool"
-                          Visibility="Collapsed">
+                    <local:CameraHostCanvas x:Name="CameraCanvas"
+                                            Grid.RowSpan="2"
+                                            Visibility="{Binding ShowVideoHosts, Converter={local:BoolToVisibilityConverter}}">
                         <!--  KeyBindings=None: shortcuts are app-wide (Window_PreviewKeyDown acts on all cameras);
                               Flyleaf's per-surface key handling would pause/seek a single camera only.
-                              Not focusable, like the slots they move between: they only show video, so as tab stops they were invisible, unnamed stops between the sidebar and the player controls.  -->
+                              The native windows follow the slots in the player and camera strip without leaving this canvas.  -->
                         <fl:FlyleafHost x:Name="FrontFlyleafHost" Focusable="False" KeyBindings="None" />
                         <fl:FlyleafHost x:Name="BackFlyleafHost" Focusable="False" KeyBindings="None" />
                         <fl:FlyleafHost x:Name="LeftFlyleafHost" Focusable="False" KeyBindings="None" />
                         <fl:FlyleafHost x:Name="RightFlyleafHost" Focusable="False" KeyBindings="None" />
                         <fl:FlyleafHost x:Name="LeftPillarFlyleafHost" Focusable="False" KeyBindings="None" />
                         <fl:FlyleafHost x:Name="RightPillarFlyleafHost" Focusable="False" KeyBindings="None" />
-                    </Grid>
+                    </local:CameraHostCanvas>
 
                     <!--  Video Player  -->
                     <Grid Grid.RowSpan="2"
@@ -1094,7 +1095,7 @@
                                 CornerRadius="6"
                                 Focusable="True"
                                 KeyboardNavigation.IsTabStop="False">
-                            <Grid>
+                            <Grid x:Name="CameraViewport">
                                 <Grid Visibility="{Binding Cameras.IsGridViewSelected, Converter={local:BoolToVisibilityConverter}}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="*" />
@@ -1110,9 +1111,7 @@
                                             Margin="0,0,1,1"
                                             Background="Black"
                                             ClipToBounds="True">
-                                        <Grid>
-                                            <ContentControl x:Name="GridFrontHostSlot"
-                                                            Focusable="False" />
+                                        <Grid x:Name="GridFrontHostSlot">
                                             <Border Margin="10"
                                                     Padding="8,3"
                                                     HorizontalAlignment="Left"
@@ -1131,9 +1130,7 @@
                                             Margin="1,0,0,1"
                                             Background="Black"
                                             ClipToBounds="True">
-                                        <Grid>
-                                            <ContentControl x:Name="GridRearHostSlot"
-                                                            Focusable="False" />
+                                        <Grid x:Name="GridRearHostSlot">
                                             <Border Margin="10"
                                                     Padding="8,3"
                                                     HorizontalAlignment="Left"
@@ -1152,9 +1149,7 @@
                                             Margin="0,1,1,0"
                                             Background="Black"
                                             ClipToBounds="True">
-                                        <Grid>
-                                            <ContentControl x:Name="GridLeftHostSlot"
-                                                            Focusable="False" />
+                                        <Grid x:Name="GridLeftHostSlot">
                                             <Border Margin="10"
                                                     Padding="8,3"
                                                     HorizontalAlignment="Left"
@@ -1173,9 +1168,7 @@
                                             Margin="1,1,0,0"
                                             Background="Black"
                                             ClipToBounds="True">
-                                        <Grid>
-                                            <ContentControl x:Name="GridRightHostSlot"
-                                                            Focusable="False" />
+                                        <Grid x:Name="GridRightHostSlot">
                                             <Border Margin="10"
                                                     Padding="8,3"
                                                     HorizontalAlignment="Left"
@@ -1190,9 +1183,8 @@
                                     </Border>
                                 </Grid>
 
-                                <Grid Visibility="{Binding Cameras.IsSingleCameraViewSelected, Converter={local:BoolToVisibilityConverter}}">
-                                    <ContentControl x:Name="PrimaryCameraHostSlot"
-                                                    Focusable="False" />
+                                <Grid x:Name="PrimaryCameraHostSlot"
+                                      Visibility="{Binding Cameras.IsSingleCameraViewSelected, Converter={local:BoolToVisibilityConverter}}">
                                     <Border Margin="14"
                                             Padding="10,4"
                                             HorizontalAlignment="Left"
@@ -1216,7 +1208,7 @@
                                 BorderThickness="1"
                                 CornerRadius="8">
                             <!--  One tile per view the current clip offers: the grid plus each recorded camera (four on HW3, six on HW4/AI4).
-                                  Camera tiles carry a preview slot that registers itself with the code-behind (CameraTileSlot_Loaded), which re-parents each camera's Flyleaf host into it.  -->
+                                  Each tile registers its preview bounds when the template loads.  -->
                             <local:ControlGroupItemsControl AutomationProperties.Name="Camera views"
                                                             Focusable="False"
                                                             ItemsSource="{Binding Cameras.CameraViewOptions}">
@@ -1255,9 +1247,7 @@
                                                         ClipToBounds="True"
                                                         CornerRadius="4"
                                                         Visibility="{Binding IsCamera, Converter={local:BoolToVisibilityConverter}}">
-                                                    <Grid>
-                                                        <ContentControl Focusable="False"
-                                                                        Loaded="CameraTileSlot_Loaded" />
+                                                    <Grid Loaded="CameraTileSlot_Loaded">
                                                         <!--  Single-screen icon: this camera is the main view (cf. the 2x2 grid icon)  -->
                                                         <Border Margin="18"
                                                                 Background="{DynamicResource ControlFillColorSecondaryBrush}"
